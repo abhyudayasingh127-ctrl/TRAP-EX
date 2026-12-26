@@ -1,0 +1,6 @@
+{
+  "name": "X-RAY – Dark-Pattern & Fake-Offer Scanner",
+  "description": "Detect fake urgency, hidden charges, manipulative checkout tricks, and suspicious offers locally in your browser before you pay.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
