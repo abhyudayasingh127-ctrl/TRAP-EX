@@ -7,7 +7,7 @@ import {
   FileText, ArrowRight, Globe, QrCode, BookOpen, Layers
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
-import { PWAInstallButton } from './PWAInstallButton';
+import { PWAInstallButton, PWAInstallBanner } from './PWAInstallButton';
 import { OfflineIndicator } from './OfflineIndicator';
 
 // ============================================================================
@@ -1511,6 +1511,9 @@ export default function App() {
           </div>
         </div>
       </section>
+
+      {/* Install App Banner */}
+      <PWAInstallBanner />
 
       {/* Footer */}
       <footer className="bg-[#10182D] text-slate-400 py-8 border-t border-slate-800">
