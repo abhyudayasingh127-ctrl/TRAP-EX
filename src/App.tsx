@@ -4,9 +4,11 @@ import {
   Clock, DollarSign, CheckSquare, MessageSquareWarning, Link2, Languages,
   Copy, Download, Trash2, History, Moon, Sun, Menu, X,
   Lock, Cpu, EyeOff, Info, Check, RotateCcw,
-  Users, Award, FileText, ArrowRight, Globe, QrCode, BookOpen, Layers
+  FileText, ArrowRight, Globe, QrCode, BookOpen, Layers
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
+import { PWAInstallButton } from './PWAInstallButton';
+import { OfflineIndicator } from './OfflineIndicator';
 
 // ============================================================================
 // 1. TYPES & MODULAR RULE-BASED DETECTION ENGINE (SIH 2026)
@@ -90,13 +92,6 @@ interface EducationCard {
   deduction: string;
   color: string;
   icon: LucideIcon;
-}
-
-interface TeamInfo {
-  teamName: string;
-  members: string;
-  psId: string;
-  teamId: string;
 }
 
 const DETECTION_RULES: DetectionRule[] = [
@@ -624,17 +619,6 @@ export default function App() {
     }
   });
 
-  const [teamInfo, setTeamInfo] = useState<TeamInfo>(() => {
-    try {
-      const saved = localStorage.getItem('xray_team_info_v1');
-      return saved
-        ? (JSON.parse(saved) as TeamInfo)
-        : { teamName: '', members: '', psId: '', teamId: '' };
-    } catch {
-      return { teamName: '', members: '', psId: '', teamId: '' };
-    }
-  });
-
   const scannerRef = useRef<HTMLElement | null>(null);
   const resultRef = useRef<HTMLDivElement | null>(null);
   const toastTimerRef = useRef<number | null>(null);
@@ -663,14 +647,6 @@ export default function App() {
       // ignore storage errors
     }
   }, [history]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem('xray_team_info_v1', JSON.stringify(teamInfo));
-    } catch {
-      // ignore storage errors
-    }
-  }, [teamInfo]);
 
   const showToast = (msg: string) => {
     if (toastTimerRef.current !== null) {
@@ -777,8 +753,7 @@ export default function App() {
     { label: 'Patterns', id: 'patterns' },
     { label: 'How It Works', id: 'how-it-works' },
     { label: 'Privacy', id: 'privacy' },
-    { label: 'Roadmap', id: 'roadmap' },
-    { label: 'About', id: 'about' }
+    { label: 'Roadmap', id: 'roadmap' }
   ];
 
   const inputPlaceholder =
@@ -795,6 +770,7 @@ export default function App() {
           {toastMsg}
         </div>
       )}
+      <OfflineIndicator />
 
       {/* ================================================================= */}
       {/* 1. NAVBAR                                                         */}
@@ -834,6 +810,9 @@ export default function App() {
 
           {/* Actions */}
           <div className="flex items-center gap-2.5 shrink-0">
+            <div className="hidden lg:block">
+              <PWAInstallButton />
+            </div>
             <button
               onClick={() => setDarkMode((d) => !d)}
               aria-label="Toggle dark mode"
@@ -878,6 +857,9 @@ export default function App() {
             >
               <Search className="w-4 h-4" /> Scan Now
             </button>
+            <div className="pt-2">
+              <PWAInstallButton compact />
+            </div>
           </div>
         )}
       </header>
@@ -1526,90 +1508,6 @@ export default function App() {
                 </div>
               );
             })}
-          </div>
-        </div>
-      </section>
-
-      {/* ================================================================= */}
-      {/* 10. ABOUT PROJECT & EDITABLE TEAM SECTION                         */}
-      {/* ================================================================= */}
-      <section id="about" className="py-16 lg:py-20">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="rounded-2xl bg-white dark:bg-[#10182D] border border-slate-200 dark:border-slate-800 shadow-sm p-6 sm:p-10">
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 border-b border-slate-200 dark:border-slate-800">
-              <div>
-                <span className="text-xs font-bold uppercase tracking-widest text-[#10998C]">
-                  Smart India Hackathon 2026
-                </span>
-                <h2 className="text-2xl sm:text-3xl font-extrabold mt-1 text-[#10182D] dark:text-white">
-                  X-RAY – Dark-Pattern &amp; Fake-Offer Scanner
-                </h2>
-              </div>
-              <Award className="w-10 h-10 text-[#10998C] shrink-0" />
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 py-6">
-              <div>
-                <div className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Team Leader</div>
-                <div className="text-lg font-bold text-[#10182D] dark:text-white mt-0.5">Abhyudaya Singh</div>
-              </div>
-              <div>
-                <div className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Institution</div>
-                <div className="text-base font-bold text-[#10182D] dark:text-white mt-0.5">
-                  Microtek College of Management &amp; Technology, Varanasi
-                </div>
-              </div>
-            </div>
-
-            {/* Editable Team Details */}
-            <div className="pt-5 border-t border-slate-200 dark:border-slate-800">
-              <div className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3 flex items-center gap-1.5">
-                <Users className="w-4 h-4 text-[#10998C]" />
-                Editable Team Details (Saved locally in your browser)
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <label className="block">
-                  <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">Team Name</span>
-                  <input
-                    type="text"
-                    value={teamInfo.teamName}
-                    onChange={(e) => setTeamInfo((prev) => ({ ...prev, teamName: e.target.value }))}
-                    placeholder="Enter team name..."
-                    className="mt-1 w-full rounded-lg bg-[#F7F9FC] dark:bg-[#0B1120] border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm outline-none focus:border-[#10998C]"
-                  />
-                </label>
-                <label className="block">
-                  <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">Team ID</span>
-                  <input
-                    type="text"
-                    value={teamInfo.teamId}
-                    onChange={(e) => setTeamInfo((prev) => ({ ...prev, teamId: e.target.value }))}
-                    placeholder="Enter Team ID..."
-                    className="mt-1 w-full rounded-lg bg-[#F7F9FC] dark:bg-[#0B1120] border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm outline-none focus:border-[#10998C]"
-                  />
-                </label>
-                <label className="block">
-                  <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">Problem Statement ID</span>
-                  <input
-                    type="text"
-                    value={teamInfo.psId}
-                    onChange={(e) => setTeamInfo((prev) => ({ ...prev, psId: e.target.value }))}
-                    placeholder="Enter Problem Statement ID..."
-                    className="mt-1 w-full rounded-lg bg-[#F7F9FC] dark:bg-[#0B1120] border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm outline-none focus:border-[#10998C]"
-                  />
-                </label>
-                <label className="block">
-                  <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">Team Members</span>
-                  <input
-                    type="text"
-                    value={teamInfo.members}
-                    onChange={(e) => setTeamInfo((prev) => ({ ...prev, members: e.target.value }))}
-                    placeholder="Add team member names..."
-                    className="mt-1 w-full rounded-lg bg-[#F7F9FC] dark:bg-[#0B1120] border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm outline-none focus:border-[#10998C]"
-                  />
-                </label>
-              </div>
-            </div>
           </div>
         </div>
       </section>

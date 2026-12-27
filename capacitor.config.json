@@ -1,0 +1,14 @@
+{
+  "appId": "com.trapx.xrayscanner",
+  "appName": "X-RAY",
+  "webDir": "dist",
+  "bundledWebRuntime": false,
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "backgroundColor": "#10182D",
+    "allowMixedContent": false,
+    "captureInput": true
+  }
+}
