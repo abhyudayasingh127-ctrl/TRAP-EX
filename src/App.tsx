@@ -9,9 +9,11 @@ import {
 import type { LucideIcon } from 'lucide-react';
 import { PWAInstallButton, PWAInstallBanner } from './PWAInstallButton';
 import { OfflineIndicator } from './OfflineIndicator';
+import { AppLanguage, TRANSLATIONS } from './i18n';
+import { FeedbackLanguageSection } from './FeedbackLanguageSection';
 
 // ============================================================================
-// 1. TYPES & MODULAR RULE-BASED DETECTION ENGINE (SIH 2026)
+// 1. TYPES & MODULAR RULE-BASED DETECTION ENGINE
 // ============================================================================
 
 type InputMode = 'text' | 'message' | 'url';
@@ -326,7 +328,7 @@ function runXRayScan(inputText: string, mode: InputMode = 'text'): ScanResult | 
 
 const SAMPLE_INPUTS: SampleInput[] = [
   {
-    label: 'SIH Checkout Example (35/100)',
+    label: 'Checkout Trap Example (35/100)',
     mode: 'text',
     badge: 'HIGH RISK',
     text: 'Only 1 left! Hurry up! Pay ₹499 + ₹68 handling fee. Paid warranty ₹99 already selected.'
@@ -602,6 +604,15 @@ export default function App() {
       return false;
     }
   });
+  const [language, setLanguage] = useState<AppLanguage>(() => {
+    try {
+      const saved = localStorage.getItem('xray_language_v1');
+      if (saved === 'en' || saved === 'hinglish' || saved === 'hi') return saved;
+      return 'en';
+    } catch {
+      return 'en';
+    }
+  });
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const [inputMode, setInputMode] = useState<InputMode>('text');
@@ -695,7 +706,6 @@ export default function App() {
     if (!res) return '';
     const lines = [
       'X-RAY – Dark-Pattern & Fake-Offer X-Ray Scanner Report',
-      'Smart India Hackathon 2026',
       '------------------------------------------------------',
       `Timestamp: ${new Date(res.timestamp).toLocaleString()}`,
       `Input Mode: ${res.mode.toUpperCase()}`,
@@ -748,18 +758,29 @@ export default function App() {
     showToast('Report downloaded as TXT.');
   };
 
+  const t = TRANSLATIONS[language];
+
+  const handleLanguageChange = (nextLang: AppLanguage) => {
+    setLanguage(nextLang);
+    try {
+      localStorage.setItem('xray_language_v1', nextLang);
+    } catch {
+      // ignore storage errors
+    }
+    showToast(TRANSLATIONS[nextLang].languageChangedToast);
+  };
+
   const navLinks = [
-    { label: 'Scanner', id: 'scanner' },
-    { label: 'Patterns', id: 'patterns' },
-    { label: 'How It Works', id: 'how-it-works' },
-    { label: 'Privacy', id: 'privacy' },
-    { label: 'Roadmap', id: 'roadmap' }
+    { label: t.navScanner, id: 'scanner' },
+    { label: t.navPatterns, id: 'patterns' },
+    { label: t.navHowItWorks, id: 'how-it-works' },
+    { label: t.navPrivacy, id: 'privacy' },
+    { label: t.navRoadmap, id: 'roadmap' },
+    { label: t.navFeedback, id: 'feedback' }
   ];
 
   const inputPlaceholder =
-    inputMode === 'url'
-      ? 'Enter a website URL to check for suspicious patterns (e.g., https://amazon-free-gift.xyz/offer)...'
-      : 'Paste your shopping offer, checkout details, WhatsApp message or suspicious text here...';
+    inputMode === 'url' ? t.placeholderUrl : t.placeholderText;
 
   return (
     <div className="min-h-screen bg-[#F7F9FC] dark:bg-[#0B1120] text-[#10182D] dark:text-slate-100 transition-colors duration-200 font-sans">
@@ -790,7 +811,7 @@ export default function App() {
                 X-RAY
               </div>
               <div className="text-[10px] font-semibold uppercase tracking-widest text-[#10998C] whitespace-nowrap">
-                SIH 2026
+                {t.brandSubtitle}
               </div>
             </div>
           </button>
@@ -826,7 +847,7 @@ export default function App() {
               className="hidden sm:inline-flex items-center gap-1.5 rounded-lg bg-[#10998C] hover:bg-[#0d8277] text-white px-4 py-2 text-sm font-semibold shadow-sm transition-colors whitespace-nowrap shrink-0"
             >
               <Search className="w-4 h-4" />
-              Scan Now
+              {t.scanNowBtn}
             </button>
 
             <button
@@ -855,7 +876,7 @@ export default function App() {
               onClick={() => scrollToSection('scanner')}
               className="mt-2 w-full inline-flex items-center justify-center gap-2 rounded-lg bg-[#10998C] text-white px-4 py-2.5 text-sm font-semibold"
             >
-              <Search className="w-4 h-4" /> Scan Now
+              <Search className="w-4 h-4" /> {t.scanNowBtn}
             </button>
             <div className="pt-2">
               <PWAInstallButton compact />
@@ -874,19 +895,19 @@ export default function App() {
             <div className="lg:col-span-7 space-y-6">
               <div className="inline-flex items-center gap-2 rounded-full bg-[#10998C]/10 border border-[#10998C]/25 px-3.5 py-1.5 text-xs font-semibold text-[#10998C]">
                 <Shield className="w-3.5 h-3.5" />
-                Smart India Hackathon 2026 · Consumer Safety
+                {t.heroBadge}
               </div>
 
               <h1 className="text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight leading-[1.1] text-[#10182D] dark:text-white text-balance">
-                Don&apos;t Let <span className="text-[#10998C]">Dark Patterns</span> Fool You.
+                {t.heroTitleStart}<span className="text-[#10998C]">{t.heroTitleAccent}</span>{t.heroTitleEnd}
               </h1>
 
               <p className="text-base sm:text-lg text-slate-600 dark:text-slate-300 max-w-2xl leading-relaxed">
-                Detect fake urgency, hidden charges, manipulative checkout tricks and suspicious offers before you pay.
+                {t.heroSubtitle}
               </p>
 
               <p className="text-sm font-semibold text-slate-500 dark:text-slate-400">
-                Scan Before You Pay. Shop Without Manipulation.
+                {t.heroTagline}
               </p>
 
               <div className="flex flex-wrap items-center gap-3 pt-2">
@@ -895,13 +916,13 @@ export default function App() {
                   className="inline-flex items-center gap-2 rounded-xl bg-[#10998C] hover:bg-[#0d8277] text-white px-6 py-3.5 text-sm sm:text-base font-bold shadow-md hover:shadow-lg transition-all whitespace-nowrap"
                 >
                   <ScanLine className="w-5 h-5" />
-                  Scan an Offer
+                  {t.heroPrimaryCta}
                 </button>
                 <button
                   onClick={() => scrollToSection('how-it-works')}
                   className="inline-flex items-center gap-2 rounded-xl bg-white dark:bg-[#10182D] hover:bg-slate-50 dark:hover:bg-slate-800 text-[#10182D] dark:text-white border border-slate-300 dark:border-slate-700 px-6 py-3.5 text-sm sm:text-base font-semibold transition-all whitespace-nowrap"
                 >
-                  Explore How It Works
+                  {t.heroSecondaryCta}
                   <ArrowRight className="w-4 h-4" />
                 </button>
               </div>
@@ -999,13 +1020,13 @@ export default function App() {
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center max-w-2xl mx-auto mb-10">
             <span className="text-xs font-bold uppercase tracking-widest text-[#10998C]">
-              Live Prototype
+              {t.scannerBadge}
             </span>
             <h2 className="text-3xl sm:text-4xl font-extrabold mt-2 text-[#10182D] dark:text-white">
-              X-RAY Scanner Dashboard
+              {t.scannerTitle}
             </h2>
             <p className="text-sm sm:text-base text-slate-600 dark:text-slate-300 mt-2">
-              Paste suspicious checkout text, a WhatsApp offer message, or a URL. Analysis runs instantly inside your browser using deterministic rules.
+              {t.scannerDesc}
             </p>
           </div>
 
@@ -1014,9 +1035,9 @@ export default function App() {
             <div className="flex flex-wrap gap-2 mb-5">
               {(
                 [
-                  { id: 'text', label: 'Paste Checkout Text', icon: FileText },
-                  { id: 'message', label: 'Offer / WhatsApp Message', icon: MessageSquareWarning },
-                  { id: 'url', label: 'Check Website URL', icon: Globe }
+                  { id: 'text', label: t.tabText, icon: FileText },
+                  { id: 'message', label: t.tabMessage, icon: MessageSquareWarning },
+                  { id: 'url', label: t.tabUrl, icon: Globe }
                 ] as const
               ).map((tab) => {
                 const Icon = tab.icon;
@@ -1055,7 +1076,7 @@ export default function App() {
             {/* Sample Buttons & Action Bar */}
             <div className="mt-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="text-xs font-semibold text-slate-500 mr-1">Try sample:</span>
+                <span className="text-xs font-semibold text-slate-500 mr-1">{t.trySample}</span>
                 {SAMPLE_INPUTS.map((s) => (
                   <button
                     key={s.label}
@@ -1077,7 +1098,7 @@ export default function App() {
                     className="inline-flex items-center gap-1.5 px-4 py-3 rounded-xl text-sm font-semibold text-slate-600 dark:text-slate-300 border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 whitespace-nowrap"
                   >
                     <RotateCcw className="w-4 h-4" />
-                    Clear
+                    {t.clearBtn}
                   </button>
                 )}
                 <button
@@ -1085,7 +1106,7 @@ export default function App() {
                   className="inline-flex items-center justify-center gap-2 px-7 py-3 rounded-xl bg-[#10998C] hover:bg-[#0d8277] text-white text-sm sm:text-base font-extrabold tracking-wide shadow-md hover:shadow-lg transition-all whitespace-nowrap"
                 >
                   <ScanLine className="w-5 h-5" />
-                  SCAN NOW
+                  {t.scanNowUpper}
                 </button>
               </div>
             </div>
@@ -1512,6 +1533,14 @@ export default function App() {
         </div>
       </section>
 
+      {/* Language & Feedback Section */}
+      <FeedbackLanguageSection
+        language={language}
+        onLanguageChange={handleLanguageChange}
+        t={t}
+        onToast={showToast}
+      />
+
       {/* Install App Banner */}
       <PWAInstallBanner />
 
@@ -1519,10 +1548,10 @@ export default function App() {
       <footer className="bg-[#10182D] text-slate-400 py-8 border-t border-slate-800">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs">
           <div>
-            <span className="font-bold text-white">X-RAY</span> · Dark-Pattern &amp; Fake-Offer X-Ray Scanner · Smart India Hackathon 2026
+            <span className="font-bold text-white">X-RAY</span> · Dark-Pattern &amp; Fake-Offer X-Ray Scanner
           </div>
           <div className="text-center sm:text-right">
-            Provides warning signals based on local rules, not a guarantee of safety.
+            {t.footerDisclaimer}
           </div>
         </div>
       </footer>
