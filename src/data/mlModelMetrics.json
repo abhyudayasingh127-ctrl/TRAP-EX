@@ -1,0 +1,162 @@
+{
+  "model_type": "Scikit-learn RandomForestClassifier",
+  "split_strategy": "StratifiedGroupKFold (5 folds grouped by registered domain \u2014 zero domain leakage)",
+  "trained_at": "2026-12-31T17:11:49.703038+00:00",
+  "hyperparameters": {
+    "n_estimators": 45,
+    "max_depth": 10,
+    "min_samples_leaf": 2,
+    "class_weight": "balanced"
+  },
+  "dataset": {
+    "total_samples": 1165,
+    "train_samples": 697,
+    "validation_samples": 235,
+    "test_samples": 233,
+    "unique_domains": 526,
+    "train_domains": 315,
+    "validation_domains": 106,
+    "test_domains": 105,
+    "class_counts": {
+      "genuine_shopping": 270,
+      "fake_shopping": 371,
+      "phishing": 180,
+      "normal": 216,
+      "suspicious": 128
+    }
+  },
+  "validation_metrics": {
+    "samples": 235,
+    "accuracy": 1.0,
+    "precision_macro": 1.0,
+    "recall_macro": 1.0,
+    "f1_macro": 1.0,
+    "f1_weighted": 1.0
+  },
+  "test_metrics": {
+    "samples": 233,
+    "accuracy": 0.9871,
+    "precision_macro": 0.9793,
+    "recall_macro": 0.9891,
+    "f1_macro": 0.9836,
+    "f1_weighted": 0.9874,
+    "confusion_matrix": [
+      [
+        54,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        73,
+        0,
+        0,
+        2
+      ],
+      [
+        0,
+        0,
+        35,
+        0,
+        1
+      ],
+      [
+        0,
+        0,
+        0,
+        42,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        26
+      ]
+    ]
+  },
+  "per_class_test_metrics": {
+    "genuine_shopping": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "support": 54
+    },
+    "fake_shopping": {
+      "precision": 1.0,
+      "recall": 0.9733,
+      "f1": 0.9865,
+      "support": 75
+    },
+    "phishing": {
+      "precision": 1.0,
+      "recall": 0.9722,
+      "f1": 0.9859,
+      "support": 36
+    },
+    "normal": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "support": 42
+    },
+    "suspicious": {
+      "precision": 0.8966,
+      "recall": 1.0,
+      "f1": 0.9455,
+      "support": 26
+    }
+  },
+  "top_features": [
+    {
+      "feature": "is_verified_shopping_domain",
+      "importance": 0.1964
+    },
+    {
+      "feature": "has_brand_not_verified",
+      "importance": 0.1471
+    },
+    {
+      "feature": "suspicious_keyword_count",
+      "importance": 0.1114
+    },
+    {
+      "feature": "hyphen_count_host",
+      "importance": 0.0657
+    },
+    {
+      "feature": "digit_ratio_host",
+      "importance": 0.0628
+    },
+    {
+      "feature": "hostname_entropy",
+      "importance": 0.0612
+    },
+    {
+      "feature": "digit_count_host",
+      "importance": 0.0559
+    },
+    {
+      "feature": "hostname_length",
+      "importance": 0.0406
+    },
+    {
+      "feature": "is_trusted_non_shopping_tld",
+      "importance": 0.0405
+    },
+    {
+      "feature": "path_length",
+      "importance": 0.0367
+    }
+  ],
+  "class_names": [
+    "genuine_shopping",
+    "fake_shopping",
+    "phishing",
+    "normal",
+    "suspicious"
+  ]
+}

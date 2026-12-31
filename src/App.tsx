@@ -11,6 +11,8 @@ import { PWAInstallButton, PWAInstallBanner } from './PWAInstallButton';
 import { OfflineIndicator } from './OfflineIndicator';
 import { AppLanguage, TRANSLATIONS } from './i18n';
 import { FeedbackLanguageSection } from './FeedbackLanguageSection';
+import { analyzeUrl, UrlAnalysisResult } from './urlAnalyzer';
+import { UrlResultDashboard, buildUrlReportText } from './UrlResultDashboard';
 
 // ============================================================================
 // 1. TYPES & MODULAR RULE-BASED DETECTION ENGINE
@@ -353,6 +355,45 @@ const SAMPLE_INPUTS: SampleInput[] = [
   }
 ];
 
+const URL_SAMPLE_INPUTS: SampleInput[] = [
+  {
+    label: 'Amazon.in (Verified)',
+    mode: 'url',
+    badge: 'VERY LOW',
+    text: 'https://www.amazon.in/dp/B09G9FPHY6'
+  },
+  {
+    label: 'Flipkart (Verified)',
+    mode: 'url',
+    badge: 'VERY LOW',
+    text: 'https://www.flipkart.com/product/wireless-headphones'
+  },
+  {
+    label: 'MIT.edu (Non-Shopping)',
+    mode: 'url',
+    badge: 'NON-SHOP',
+    text: 'https://mit.edu/research'
+  },
+  {
+    label: 'Fake Amazon (.xyz)',
+    mode: 'url',
+    badge: 'CRITICAL',
+    text: 'https://amazon-free-gift.xyz/claim'
+  },
+  {
+    label: 'IP Phishing',
+    mode: 'url',
+    badge: 'CRITICAL',
+    text: 'http://192.168.1.10/kyc/verify-bank'
+  },
+  {
+    label: '@ Obfuscated',
+    mode: 'url',
+    badge: 'CRITICAL',
+    text: 'https://amazon.in@evil-redirect.xyz/login'
+  }
+];
+
 const EDUCATION_CARDS: EducationCard[] = [
   {
     id: 'urgency',
@@ -618,6 +659,8 @@ export default function App() {
   const [inputMode, setInputMode] = useState<InputMode>('text');
   const [inputText, setInputText] = useState('');
   const [scanResult, setScanResult] = useState<ScanResult | null>(null);
+  const [urlResult, setUrlResult] = useState<UrlAnalysisResult | null>(null);
+  const [urlError, setUrlError] = useState('');
   const [copied, setCopied] = useState(false);
   const [toastMsg, setToastMsg] = useState('');
 
@@ -625,6 +668,15 @@ export default function App() {
     try {
       const saved = localStorage.getItem('xray_scan_history_v1');
       return saved ? (JSON.parse(saved) as ScanResult[]) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  const [urlHistory, setUrlHistory] = useState<UrlAnalysisResult[]>(() => {
+    try {
+      const saved = localStorage.getItem('xray_url_history_v1');
+      return saved ? (JSON.parse(saved) as UrlAnalysisResult[]) : [];
     } catch {
       return [];
     }
@@ -659,6 +711,14 @@ export default function App() {
     }
   }, [history]);
 
+  useEffect(() => {
+    try {
+      localStorage.setItem('xray_url_history_v1', JSON.stringify(urlHistory));
+    } catch {
+      // ignore storage errors
+    }
+  }, [urlHistory]);
+
   const showToast = (msg: string) => {
     if (toastTimerRef.current !== null) {
       window.clearTimeout(toastTimerRef.current);
@@ -680,9 +740,35 @@ export default function App() {
     const textToScan = overrideText !== null ? overrideText : inputText;
     const modeToUse = overrideMode !== null ? overrideMode : inputMode;
     if (!textToScan.trim()) {
+      setUrlError('');
       showToast('Please paste shopping text, a message, or a URL first.');
       return;
     }
+
+    if (modeToUse === 'url') {
+      const analysis = analyzeUrl(textToScan);
+      if (!analysis.ok) {
+        setUrlError(analysis.error);
+        setUrlResult(null);
+        setScanResult(null);
+        return;
+      }
+      setUrlError('');
+      setScanResult(null);
+      setUrlResult(analysis.result);
+      setUrlHistory((prev) =>
+        [analysis.result, ...prev.filter((h) => h.normalizedUrl !== analysis.result.normalizedUrl)].slice(0, 15)
+      );
+      setTimeout(() => {
+        if (resultRef.current) {
+          resultRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      }, 60);
+      return;
+    }
+
+    setUrlError('');
+    setUrlResult(null);
     const result = runXRayScan(textToScan, modeToUse);
     if (!result) return;
 
@@ -699,6 +785,7 @@ export default function App() {
   const handleSampleClick = (sample: SampleInput) => {
     setInputMode(sample.mode);
     setInputText(sample.text);
+    setUrlError('');
     handleScan(sample.text, sample.mode);
   };
 
@@ -732,8 +819,8 @@ export default function App() {
   };
 
   const handleCopyReport = async () => {
-    if (!scanResult) return;
-    const report = buildReportText(scanResult);
+    const report = urlResult ? buildUrlReportText(urlResult) : buildReportText(scanResult);
+    if (!report) return;
     try {
       await navigator.clipboard.writeText(report);
       setCopied(true);
@@ -745,12 +832,16 @@ export default function App() {
   };
 
   const handleDownloadReport = () => {
-    if (!scanResult) return;
-    const blob = new Blob([buildReportText(scanResult)], { type: 'text/plain;charset=utf-8' });
+    const report = urlResult ? buildUrlReportText(urlResult) : buildReportText(scanResult);
+    if (!report) return;
+    const filename = urlResult
+      ? `XRAY-URL-Risk-${urlResult.riskPercentage}pct.txt`
+      : `XRAY-Report-${scanResult!.score}-of-100.txt`;
+    const blob = new Blob([report], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `XRAY-Report-${scanResult.score}-of-100.txt`;
+    a.download = filename;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -929,8 +1020,8 @@ export default function App() {
 
               <div className="grid grid-cols-3 gap-4 pt-6 border-t border-slate-200 dark:border-slate-800 max-w-lg">
                 <div>
-                  <div className="text-xl font-extrabold text-[#10182D] dark:text-white tabular-nums">5 Rules</div>
-                  <div className="text-xs text-slate-500 dark:text-slate-400">Explainable engine</div>
+                  <div className="text-xl font-extrabold text-[#10182D] dark:text-white tabular-nums">AI + 5 Rules</div>
+                  <div className="text-xs text-slate-500 dark:text-slate-400">ML link &amp; pattern engine</div>
                 </div>
                 <div>
                   <div className="text-xl font-extrabold text-[#10998C] tabular-nums">100% Local</div>
@@ -1045,7 +1136,10 @@ export default function App() {
                 return (
                   <button
                     key={tab.id}
-                    onClick={() => setInputMode(tab.id)}
+                    onClick={() => {
+                      setInputMode(tab.id);
+                      setUrlError('');
+                    }}
                     className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold transition-all border whitespace-nowrap ${
                       active
                         ? 'bg-[#10182D] text-white border-[#10182D] dark:bg-[#10998C] dark:border-[#10998C] shadow-sm'
@@ -1061,23 +1155,41 @@ export default function App() {
 
             {/* Large Textarea */}
             <textarea
-              rows={5}
+              rows={inputMode === 'url' ? 2 : 5}
               value={inputText}
-              onChange={(e) => setInputText(e.target.value)}
+              onChange={(e) => {
+                setInputText(e.target.value);
+                if (urlError) setUrlError('');
+              }}
               onKeyDown={(e) => {
                 if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
                   handleScan();
                 }
               }}
               placeholder={inputPlaceholder}
-              className="w-full rounded-xl bg-white dark:bg-[#10182D] border border-slate-300 dark:border-slate-700 focus:border-[#10998C] focus:ring-2 focus:ring-[#10998C]/20 outline-none p-4 text-sm sm:text-base text-[#10182D] dark:text-slate-100 placeholder:text-slate-400 resize-y transition-all"
+              className={`w-full rounded-xl bg-white dark:bg-[#10182D] border focus:ring-2 outline-none p-4 text-sm sm:text-base text-[#10182D] dark:text-slate-100 placeholder:text-slate-400 resize-y transition-all ${
+                urlError
+                  ? 'border-red-400 focus:border-red-500 focus:ring-red-500/20'
+                  : 'border-slate-300 dark:border-slate-700 focus:border-[#10998C] focus:ring-[#10998C]/20'
+              }`}
             />
+
+            {/* Inline URL Validation Error */}
+            {urlError && (
+              <div
+                role="alert"
+                className="mt-3 rounded-xl bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/30 px-4 py-3 text-xs sm:text-sm text-red-700 dark:text-red-300 flex items-start gap-2.5"
+              >
+                <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>{urlError}</span>
+              </div>
+            )}
 
             {/* Sample Buttons & Action Bar */}
             <div className="mt-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-xs font-semibold text-slate-500 mr-1">{t.trySample}</span>
-                {SAMPLE_INPUTS.map((s) => (
+                {(inputMode === 'url' ? URL_SAMPLE_INPUTS : SAMPLE_INPUTS).map((s) => (
                   <button
                     key={s.label}
                     onClick={() => handleSampleClick(s)}
@@ -1094,6 +1206,8 @@ export default function App() {
                     onClick={() => {
                       setInputText('');
                       setScanResult(null);
+                      setUrlResult(null);
+                      setUrlError('');
                     }}
                     className="inline-flex items-center gap-1.5 px-4 py-3 rounded-xl text-sm font-semibold text-slate-600 dark:text-slate-300 border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 whitespace-nowrap"
                   >
@@ -1113,8 +1227,25 @@ export default function App() {
           </div>
 
           {/* ============================================================= */}
-          {/* 4. SCAN RESULT DASHBOARD                                      */}
+          {/* 4. SCAN RESULT DASHBOARD (URL AI or Dark-Pattern Text)        */}
           {/* ============================================================= */}
+          {urlResult && (
+            <div ref={resultRef}>
+              <UrlResultDashboard
+                result={urlResult}
+                onCopy={handleCopyReport}
+                onDownload={handleDownloadReport}
+                onReset={() => {
+                  setInputText('');
+                  setUrlResult(null);
+                  setUrlError('');
+                  scrollToSection('scanner');
+                }}
+                copied={copied}
+              />
+            </div>
+          )}
+
           {scanResult && (
             <div
               ref={resultRef}
@@ -1257,18 +1388,19 @@ export default function App() {
           {/* ============================================================= */}
           {/* 5. LOCAL SCAN HISTORY PANEL                                   */}
           {/* ============================================================= */}
-          {history.length > 0 && (
+          {(history.length > 0 || urlHistory.length > 0) && (
             <div className="mt-10 rounded-2xl bg-[#F7F9FC] dark:bg-[#0B1120] border border-slate-200 dark:border-slate-800 p-5 sm:p-6">
               <div className="flex items-center justify-between mb-4">
                 <div className="flex items-center gap-2">
                   <History className="w-4 h-4 text-[#10998C]" />
                   <h4 className="text-sm font-bold text-[#10182D] dark:text-white tabular-nums">
-                    Local Scan History ({history.length})
+                    Local Scan History ({history.length + urlHistory.length})
                   </h4>
                 </div>
                 <button
                   onClick={() => {
                     setHistory([]);
+                    setUrlHistory([]);
                     showToast('Local scan history cleared.');
                   }}
                   className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#DC2626] hover:underline"
@@ -1278,35 +1410,78 @@ export default function App() {
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                {history.map((item) => (
-                  <button
-                    key={item.id}
-                    onClick={() => {
-                      setInputText(item.inputText);
-                      setInputMode(item.mode);
-                      setScanResult(item);
-                      setTimeout(() => {
-                        resultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                      }, 50);
-                    }}
-                    className="text-left rounded-xl bg-white dark:bg-[#10182D] border border-slate-200 dark:border-slate-700 hover:border-[#10998C] p-3.5 transition-all"
-                  >
-                    <div className="flex items-center justify-between gap-2 mb-1.5 tabular-nums">
-                      <span
-                        className="text-[10px] font-bold px-2 py-0.5 rounded-full text-white whitespace-nowrap"
-                        style={{ backgroundColor: item.riskColor }}
+                {[
+                  ...urlHistory.map((u) => ({ kind: 'url' as const, ts: u.timestamp, item: u })),
+                  ...history.map((h) => ({ kind: 'text' as const, ts: h.timestamp, item: h }))
+                ]
+                  .sort((a, b) => (a.ts < b.ts ? 1 : -1))
+                  .slice(0, 18)
+                  .map((entry) =>
+                    entry.kind === 'url' ? (
+                      <button
+                        key={`url-${entry.item.id}`}
+                        onClick={() => {
+                          setInputText(entry.item.enteredUrl);
+                          setInputMode('url');
+                          setUrlError('');
+                          setScanResult(null);
+                          setUrlResult(entry.item);
+                          setTimeout(() => {
+                            resultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                          }, 50);
+                        }}
+                        className="text-left rounded-xl bg-white dark:bg-[#10182D] border border-slate-200 dark:border-slate-700 hover:border-[#10998C] p-3.5 transition-all"
                       >
-                        {item.riskLevel} · {item.score}/100
-                      </span>
-                      <span className="text-[10px] text-slate-400">
-                        {new Date(item.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                      </span>
-                    </div>
-                    <p className="text-xs text-slate-600 dark:text-slate-300 line-clamp-2">
-                      {item.inputText}
-                    </p>
-                  </button>
-                ))}
+                        <div className="flex items-center justify-between gap-2 mb-1.5 tabular-nums">
+                          <span
+                            className="text-[10px] font-bold px-2 py-0.5 rounded-full text-white whitespace-nowrap"
+                            style={{ backgroundColor: entry.item.riskColor }}
+                          >
+                            {entry.item.riskLevel} · {entry.item.riskPercentage}%
+                          </span>
+                          <span className="text-[10px] text-slate-400">
+                            {new Date(entry.item.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                          </span>
+                        </div>
+                        <div className="text-[10px] font-bold uppercase tracking-wider text-[#10998C] mb-0.5">
+                          URL · {entry.item.category}
+                        </div>
+                        <p className="text-xs font-mono text-slate-600 dark:text-slate-300 truncate">
+                          {entry.item.enteredUrl}
+                        </p>
+                      </button>
+                    ) : (
+                      <button
+                        key={`text-${entry.item.id}`}
+                        onClick={() => {
+                          setInputText(entry.item.inputText);
+                          setInputMode(entry.item.mode);
+                          setUrlError('');
+                          setUrlResult(null);
+                          setScanResult(entry.item);
+                          setTimeout(() => {
+                            resultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                          }, 50);
+                        }}
+                        className="text-left rounded-xl bg-white dark:bg-[#10182D] border border-slate-200 dark:border-slate-700 hover:border-[#10998C] p-3.5 transition-all"
+                      >
+                        <div className="flex items-center justify-between gap-2 mb-1.5 tabular-nums">
+                          <span
+                            className="text-[10px] font-bold px-2 py-0.5 rounded-full text-white whitespace-nowrap"
+                            style={{ backgroundColor: entry.item.riskColor }}
+                          >
+                            {entry.item.riskLevel} · {entry.item.score}/100
+                          </span>
+                          <span className="text-[10px] text-slate-400">
+                            {new Date(entry.item.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                          </span>
+                        </div>
+                        <p className="text-xs text-slate-600 dark:text-slate-300 line-clamp-2">
+                          {entry.item.inputText}
+                        </p>
+                      </button>
+                    )
+                  )}
               </div>
             </div>
           )}
