@@ -1,10 +1,13 @@
 /**
- * Browser-native Random Forest URL inference + dynamic risk scoring engine.
+ * Browser-native 6-class Random Forest URL inference + decoupled security risk engine.
  *
- * Uses the REAL trained Scikit-learn RandomForestClassifier decision trees
- * exported to src/data/rfModel.json by ml/train_model.py.
- * Combines ML class probabilities with deterministic security indicator checks
- * (never hardcoding risk percentages and never fetching/executing untrusted URLs).
+ * Design principle:
+ *   1. Website Category Classification (ML 6-class model + exact eTLD+1 registries)
+ *   2. Actual Security Risk Assessment (0–100% from concrete security evidence & threat probabilities)
+ *   3. ML Prediction Confidence (separate from riskPercentage!)
+ *
+ * Never treats "non-shopping" or "unknown" category alone as high risk.
+ * Never fetches, opens, or executes submitted URLs.
  */
 
 import rfModelRaw from './data/rfModel.json';
@@ -13,14 +16,23 @@ import { ParsedUrlDetails, validateAndExtractUrl } from './urlFeatures';
 
 export type UrlClassKey =
   | 'genuine_shopping'
+  | 'genuine_non_shopping'
   | 'fake_shopping'
   | 'phishing'
-  | 'normal'
-  | 'suspicious';
+  | 'suspicious'
+  | 'unknown';
 
 export type WebsiteCategory =
   | 'Shopping Website'
+  | 'Search & Tech Website'
+  | 'Social Media Website'
+  | 'Entertainment Website'
+  | 'Educational Website'
+  | 'Government Website'
+  | 'News Website'
+  | 'Banking & Finance Website'
   | 'Non-Shopping Website'
+  | 'Personal / Unknown Website'
   | 'Suspicious Shopping Website'
   | 'Phishing URL'
   | 'Suspicious Website';
@@ -133,10 +145,11 @@ export const ML_MODEL_METRICS = mlMetricsRaw as unknown as MLMetricsSummary;
 
 export const CLASS_DISPLAY_LABELS: Record<UrlClassKey, WebsiteCategory> = {
   genuine_shopping: 'Shopping Website',
+  genuine_non_shopping: 'Non-Shopping Website',
   fake_shopping: 'Suspicious Shopping Website',
   phishing: 'Phishing URL',
-  normal: 'Non-Shopping Website',
   suspicious: 'Suspicious Website',
+  unknown: 'Personal / Unknown Website',
 };
 
 /** Traverse the actual exported Scikit-learn Random Forest trees. */
@@ -147,7 +160,6 @@ export function predictRandomForestProba(featureVector: number[]): Record<UrlCla
   for (const tree of RF_MODEL.trees) {
     let idx = 0;
     const nodes = tree.nodes;
-    // Guard against malformed tree cycles
     for (let step = 0; step < 64; step++) {
       const node = nodes[idx];
       if (!node) break;
@@ -189,16 +201,24 @@ export function getRiskBand(riskPct: number): {
   return { level: 'Critical Risk', color: '#DC2626' };
 }
 
-function buildIndicators(d: ParsedUrlDetails): {
+function buildSecurityIndicators(d: ParsedUrlDetails): {
   indicators: SecurityIndicator[];
-  securityPenalty: number;
+  securityRiskPoints: number;
   criticalFlagCount: number;
 } {
   const indicators: SecurityIndicator[] = [];
-  let securityPenalty = 0;
+  let securityRiskPoints = 0;
   let criticalFlagCount = 0;
 
-  // HTTPS check
+  const isTrustedDomain = d.isVerifiedShopping || d.isVerifiedNonShopping;
+  const isCleanInstitutional =
+    d.isTrustedNonShoppingTld &&
+    !d.isBrandNotVerified &&
+    !d.isNonShoppingBrandNotVerified &&
+    !d.hasAtSymbol &&
+    !d.hasPunycode;
+
+  // HTTPS / HTTP transport check
   if (d.scheme === 'https') {
     indicators.push({
       id: 'https',
@@ -207,7 +227,7 @@ function buildIndicators(d: ParsedUrlDetails): {
       detail: 'Connection uses HTTPS encrypted transport syntax.',
     });
   } else {
-    securityPenalty += 14;
+    securityRiskPoints += 18;
     indicators.push({
       id: 'http',
       label: 'Insecure HTTP Protocol',
@@ -216,61 +236,104 @@ function buildIndicators(d: ParsedUrlDetails): {
     });
   }
 
-  // Exact registered-domain allowlist check
+  // Exact registered-domain verification (shopping OR non-shopping)
   if (d.isVerifiedShopping) {
     indicators.push({
       id: 'verified_shopping',
       label: 'Verified Shopping Domain',
       severity: 'safe',
-      detail: `Exact registered domain "${d.registeredDomain}" matches our verified e-commerce allowlist.`,
+      detail: `Exact registered domain "${d.registeredDomain}" matches the verified e-commerce allowlist.`,
     });
-  }
-
-  if (d.isTrustedNonShoppingTld && !d.isBrandNotVerified && !d.hasAtSymbol && !d.hasPunycode) {
+  } else if (d.isVerifiedNonShopping) {
+    indicators.push({
+      id: 'verified_non_shopping',
+      label: `Verified ${d.verifiedNonShoppingCategory ?? 'Non-Shopping Domain'}`,
+      severity: 'safe',
+      detail: `Exact registered domain "${d.registeredDomain}" matches a verified legitimate non-shopping platform.`,
+    });
+  } else if (isCleanInstitutional) {
     indicators.push({
       id: 'trusted_tld',
-      label: `Recognized Non-Shopping TLD (.${d.tld})`,
+      label: `Recognized Institutional TLD (.${d.tld})`,
       severity: 'safe',
-      detail: `Registered domain uses an institutional or standard .${d.tld} extension with no impersonation flags.`,
+      detail: `Registered domain uses a restricted .${d.tld} extension with no impersonation signals.`,
+    });
+  } else if (
+    !d.isIpHost &&
+    !d.isHighRiskTld &&
+    !d.isShortener &&
+    !d.isBrandNotVerified &&
+    !d.isNonShoppingBrandNotVerified &&
+    !d.hasAtSymbol &&
+    !d.hasPunycode
+  ) {
+    // Unknown domain with no obvious threat signals — minor uncertainty, NOT high risk
+    securityRiskPoints += 10;
+    indicators.push({
+      id: 'unknown_domain',
+      label: 'Unverified / Unknown Domain',
+      severity: 'info',
+      detail: `"${d.registeredDomain}" is not on the verified allowlist yet. No impersonation or phishing flags were found — verify before paying.`,
     });
   }
 
-  // Brand impersonation & typosquatting
+  // Shopping brand impersonation & typosquatting
   if (d.isTyposquat) {
-    securityPenalty += 38;
+    securityRiskPoints += 44;
     criticalFlagCount += 1;
     indicators.push({
       id: 'typosquat',
-      label: 'Possible Lookalike / Misspelled Brand',
+      label: 'Possible Lookalike / Misspelled Shopping Brand',
       severity: 'danger',
-      detail: `Domain resembles "${d.matchedBrand ?? 'a known brand'}" using spelling or character substitution on an unverified domain.`,
+      detail: `Domain resembles "${d.matchedBrand ?? 'a known shopping brand'}" using spelling or character substitution on an unverified domain.`,
     });
   } else if (d.isBrandNotVerified) {
-    securityPenalty += 30;
+    securityRiskPoints += 36;
     criticalFlagCount += 1;
     indicators.push({
       id: 'brand_unverified',
-      label: 'Unverified Brand Name in URL',
+      label: 'Unverified Shopping Brand Name in URL',
       severity: 'danger',
-      detail: `Contains brand token "${d.matchedBrand ?? ''}" but the registered domain "${d.registeredDomain}" is NOT on the official verified list.`,
+      detail: `Contains brand token "${d.matchedBrand ?? ''}" but the registered domain "${d.registeredDomain}" is NOT on the official verified shopping list.`,
+    });
+  }
+
+  // Non-shopping brand impersonation (Google, YouTube, Instagram, Facebook, SBI, HDFC, etc.)
+  if (!d.isVerifiedNonShopping && d.isNonShoppingTyposquat) {
+    securityRiskPoints += 46;
+    criticalFlagCount += 1;
+    indicators.push({
+      id: 'non_shop_typosquat',
+      label: 'Possible Lookalike / Misspelled Platform or Bank',
+      severity: 'danger',
+      detail: `Domain resembles "${d.matchedNonShoppingBrand ?? 'a known platform'}" on an unverified domain.`,
+    });
+  } else if (!d.isVerifiedNonShopping && d.isNonShoppingBrandNotVerified) {
+    securityRiskPoints += 38;
+    criticalFlagCount += 1;
+    indicators.push({
+      id: 'non_shop_brand_unverified',
+      label: 'Unverified Bank / Social / Tech Brand in URL',
+      severity: 'danger',
+      detail: `Contains "${d.matchedNonShoppingBrand ?? ''}" on unverified registered domain "${d.registeredDomain}". Common in credential phishing.`,
     });
   }
 
   // Raw IP host
   if (d.isIpHost) {
-    securityPenalty += 36;
+    securityRiskPoints += 42;
     criticalFlagCount += 1;
     indicators.push({
       id: 'ip_host',
       label: 'Raw IP-Address URL',
       severity: 'danger',
-      detail: 'Legitimate shopping sites do not ask customers to pay on raw IP addresses.',
+      detail: 'Legitimate shopping, banking, and major platforms do not ask users to sign in or pay on raw IP addresses.',
     });
   }
 
   // @ obfuscation
   if (d.hasAtSymbol) {
-    securityPenalty += 34;
+    securityRiskPoints += 44;
     criticalFlagCount += 1;
     indicators.push({
       id: 'at_symbol',
@@ -282,30 +345,30 @@ function buildIndicators(d: ParsedUrlDetails): {
 
   // Punycode
   if (d.hasPunycode) {
-    securityPenalty += 32;
+    securityRiskPoints += 40;
     criticalFlagCount += 1;
     indicators.push({
       id: 'punycode',
       label: 'Punycode Internationalized Domain',
       severity: 'danger',
-      detail: 'Contains "xn--" punycode encoding, often abused to mimic genuine brand domains.',
+      detail: 'Contains "xn--" punycode encoding, often abused to mimic genuine domains.',
     });
   }
 
   // High-risk TLD
   if (d.isHighRiskTld) {
-    securityPenalty += 22;
+    securityRiskPoints += 24;
     indicators.push({
       id: 'high_risk_tld',
       label: `High-Risk Domain Extension (.${d.tld})`,
       severity: 'danger',
-      detail: `The .${d.tld} extension is frequently used for disposable scam and fake-offer websites.`,
+      detail: `The .${d.tld} extension is frequently abused for disposable scam and phishing websites.`,
     });
   }
 
   // URL shortener
   if (d.isShortener) {
-    securityPenalty += 20;
+    securityRiskPoints += 22;
     indicators.push({
       id: 'shortener',
       label: 'Shortened URL',
@@ -314,9 +377,9 @@ function buildIndicators(d: ParsedUrlDetails): {
     });
   }
 
-  // Open redirect parameter
-  if (d.hasOpenRedirect) {
-    securityPenalty += 16;
+  // Open redirect parameter (ignore standard verified sites with internal return_to)
+  if (d.hasOpenRedirect && !isTrustedDomain) {
+    securityRiskPoints += 16;
     indicators.push({
       id: 'open_redirect',
       label: 'Suspicious Redirect Parameter',
@@ -327,7 +390,7 @@ function buildIndicators(d: ParsedUrlDetails): {
 
   // Unusual port
   if (d.hasUnusualPort) {
-    securityPenalty += 15;
+    securityRiskPoints += 15;
     indicators.push({
       id: 'unusual_port',
       label: `Unusual Port (:${d.port})`,
@@ -336,9 +399,9 @@ function buildIndicators(d: ParsedUrlDetails): {
     });
   }
 
-  // Deep subdomains
-  if (d.features.subdomain_depth >= 2) {
-    securityPenalty += 12;
+  // Deep subdomains (only warn when unverified)
+  if (d.features.subdomain_depth >= 2 && !isTrustedDomain) {
+    securityRiskPoints += 12;
     indicators.push({
       id: 'subdomain_depth',
       label: `Deep Subdomain Structure (${d.features.subdomain_depth} levels)`,
@@ -349,7 +412,7 @@ function buildIndicators(d: ParsedUrlDetails): {
 
   // Double slash in path
   if (d.features.double_slash_in_path > 0) {
-    securityPenalty += 8;
+    securityRiskPoints += 10;
     indicators.push({
       id: 'double_slash',
       label: 'Unusual Double Slash in Path',
@@ -359,8 +422,8 @@ function buildIndicators(d: ParsedUrlDetails): {
   }
 
   // Hostname entropy
-  if (d.hostnameEntropy >= 3.3 && !d.isVerifiedShopping && !d.isIpHost) {
-    securityPenalty += 10;
+  if (d.hostnameEntropy >= 3.45 && !isTrustedDomain && !d.isIpHost) {
+    securityRiskPoints += 10;
     indicators.push({
       id: 'entropy',
       label: `High Hostname Entropy (${d.hostnameEntropy.toFixed(2)})`,
@@ -369,10 +432,10 @@ function buildIndicators(d: ParsedUrlDetails): {
     });
   }
 
-  // Suspicious keywords (don't penalize verified shopping domains for standard /account or /signin)
-  if (d.matchedKeywords.length > 0 && !d.isVerifiedShopping) {
-    const kwPenalty = Math.min(20, d.matchedKeywords.length * 6);
-    securityPenalty += kwPenalty;
+  // Suspicious keywords (never penalize verified shopping/non-shopping domains for standard login/account paths)
+  if (d.matchedKeywords.length > 0 && !isTrustedDomain) {
+    const kwPenalty = Math.min(22, d.matchedKeywords.length * 7);
+    securityRiskPoints += kwPenalty;
     indicators.push({
       id: 'keywords',
       label: `Suspicious Keywords (${d.matchedKeywords.slice(0, 4).join(', ')})`,
@@ -381,9 +444,9 @@ function buildIndicators(d: ParsedUrlDetails): {
     });
   }
 
-  // Excessive hyphens / digits in non-verified domains
-  if (!d.isVerifiedShopping && !d.isIpHost && d.features.hyphen_count_host >= 2) {
-    securityPenalty += 8;
+  // Excessive hyphens in unverified domains
+  if (!isTrustedDomain && !d.isIpHost && d.features.hyphen_count_host >= 2) {
+    securityRiskPoints += 8;
     indicators.push({
       id: 'hyphens',
       label: `Multiple Hyphens in Domain (${d.features.hyphen_count_host})`,
@@ -392,7 +455,69 @@ function buildIndicators(d: ParsedUrlDetails): {
     });
   }
 
-  return { indicators, securityPenalty, criticalFlagCount };
+  return { indicators, securityRiskPoints, criticalFlagCount };
+}
+
+function resolveCategory(
+  d: ParsedUrlDetails,
+  predictedClass: UrlClassKey,
+  criticalFlagCount: number
+): { category: WebsiteCategory; refinedClass: UrlClassKey } {
+  // 1. Clean verified shopping domain
+  if (d.isVerifiedShopping && criticalFlagCount === 0 && !d.hasAtSymbol && !d.hasPunycode) {
+    return { category: 'Shopping Website', refinedClass: 'genuine_shopping' };
+  }
+
+  // 2. Clean verified non-shopping domain (Google, YouTube, Instagram, Facebook, Edu, Gov, News, Banking)
+  if (d.isVerifiedNonShopping && criticalFlagCount === 0 && !d.hasAtSymbol && !d.hasPunycode) {
+    return {
+      category: (d.verifiedNonShoppingCategory as WebsiteCategory) ?? 'Non-Shopping Website',
+      refinedClass: 'genuine_non_shopping',
+    };
+  }
+
+  // 3. Brand impersonation — shopping vs bank/social/tech
+  if (!d.isVerifiedShopping && (d.isBrandNotVerified || d.isTyposquat)) {
+    return {
+      category: 'Suspicious Shopping Website',
+      refinedClass: predictedClass === 'phishing' ? 'phishing' : 'fake_shopping',
+    };
+  }
+  if (
+    !d.isVerifiedNonShopping &&
+    (d.isNonShoppingBrandNotVerified || d.isNonShoppingTyposquat)
+  ) {
+    return { category: 'Phishing URL', refinedClass: 'phishing' };
+  }
+
+  // 4. Hard technical phishing indicators
+  if (d.hasAtSymbol || d.hasPunycode || d.isIpHost) {
+    return { category: 'Phishing URL', refinedClass: 'phishing' };
+  }
+
+  // 5. Institutional TLDs (.edu / .gov / .ac.in / .gov.in / .nic.in) without phishing flags
+  if (d.isTrustedNonShoppingTld && criticalFlagCount === 0) {
+    if (d.tld.includes('edu') || d.tld.startsWith('ac.')) {
+      return { category: 'Educational Website', refinedClass: 'genuine_non_shopping' };
+    }
+    if (d.tld.includes('gov') || d.tld.includes('nic.') || d.tld === 'mil') {
+      return { category: 'Government Website', refinedClass: 'genuine_non_shopping' };
+    }
+    return { category: 'Non-Shopping Website', refinedClass: 'genuine_non_shopping' };
+  }
+
+  // 6. Clean ordinary unknown site (no threat indicators)
+  if (
+    predictedClass === 'unknown' ||
+    (predictedClass === 'genuine_non_shopping' && !d.isVerifiedNonShopping)
+  ) {
+    return { category: 'Personal / Unknown Website', refinedClass: 'unknown' };
+  }
+
+  return {
+    category: CLASS_DISPLAY_LABELS[predictedClass],
+    refinedClass: predictedClass,
+  };
 }
 
 export function analyzeUrl(rawInput: string):
@@ -407,80 +532,73 @@ export function analyzeUrl(rawInput: string):
   const probs = predictRandomForestProba(d.featureVector);
 
   // Pick top predicted class from real Random Forest probabilities
-  let predictedClass: UrlClassKey = 'normal';
+  let topClass: UrlClassKey = 'unknown';
   let topProb = -1;
   for (const cls of RF_MODEL.class_names) {
-    if (probs[cls] > topProb) {
-      topProb = probs[cls];
-      predictedClass = cls;
+    if ((probs[cls] ?? 0) > topProb) {
+      topProb = probs[cls] ?? 0;
+      topClass = cls;
     }
   }
 
-  const { indicators, securityPenalty, criticalFlagCount } = buildIndicators(d);
+  const { indicators, securityRiskPoints, criticalFlagCount } = buildSecurityIndicators(d);
+  const { category, refinedClass } = resolveCategory(d, topClass, criticalFlagCount);
 
-  // Derive threat probability dynamically from real Random Forest class distribution
-  const mlThreatScore =
-    probs.fake_shopping * 92 +
-    probs.phishing * 96 +
-    probs.suspicious * 64 +
-    probs.normal * 10 +
-    probs.genuine_shopping * 4;
+  // =========================================================================
+  // DECOUPLED RISK CALCULATION (based on security evidence + threat probability)
+  // Category alone (e.g., non-shopping or unknown) does NOT inflate risk.
+  // =========================================================================
+  const mlThreatProb =
+    (probs.phishing ?? 0) * 1.0 +
+    (probs.fake_shopping ?? 0) * 0.95 +
+    (probs.suspicious ?? 0) * 0.65;
+  const mlThreatScore = Math.min(100, mlThreatProb * 100);
 
-  // Blend ML model signal (60%) with concrete security evidence (40%)
-  let rawRisk = mlThreatScore * 0.6 + Math.min(100, securityPenalty) * 0.4;
+  // Security evidence carries 75% weight; ML threat probability carries 25%
+  let rawRisk = securityRiskPoints * 0.75 + mlThreatScore * 0.25;
 
-  // Verified shopping domains with NO security issues stay genuinely low (0–10%)
-  if (d.isVerifiedShopping && criticalFlagCount === 0 && !d.hasAtSymbol && !d.hasOpenRedirect) {
-    if (d.scheme === 'https' && !d.hasUnusualPort) {
-      rawRisk = Math.min(rawRisk, 9);
+  const isVerifiedClean =
+    (d.isVerifiedShopping || d.isVerifiedNonShopping) &&
+    criticalFlagCount === 0 &&
+    !d.hasAtSymbol &&
+    !d.hasPunycode &&
+    !d.hasUnusualPort;
+
+  if (isVerifiedClean && d.scheme === 'https') {
+    // Verified legitimate shopping & non-shopping websites with clean HTTPS stay 0–10%
+    rawRisk = Math.min(Math.max(rawRisk, 2), 9);
+  } else if (isVerifiedClean && d.scheme === 'http') {
+    // Verified site accessed over plain HTTP gets a moderate protocol warning
+    rawRisk = Math.max(18, Math.min(rawRisk + 8, 30));
+  } else if (d.isTrustedNonShoppingTld && criticalFlagCount === 0 && d.scheme === 'https' && securityRiskPoints === 0) {
+    rawRisk = Math.min(Math.max(rawRisk, 3), 10);
+  } else if (criticalFlagCount >= 1) {
+    // Verified impersonation / raw IP / @ obfuscation / punycode cannot be smoothed down
+    if (d.hasAtSymbol && d.isIpHost) {
+      rawRisk = Math.max(rawRisk, 90);
+    } else if (
+      d.isHighRiskTld ||
+      d.matchedKeywords.length >= 1 ||
+      d.scheme === 'http' ||
+      d.hasAtSymbol ||
+      d.hasPunycode
+    ) {
+      rawRisk = Math.max(rawRisk, 78);
     } else {
-      // Even a genuine brand accessed over plain HTTP gets bumped dynamically
-      rawRisk = Math.max(rawRisk, 18);
+      rawRisk = Math.max(rawRisk, 62);
     }
-  }
-
-  // Genuine impersonation/critical combinations cannot be smoothed down artificially
-  if (
-    criticalFlagCount >= 1 &&
-    (d.isHighRiskTld || d.matchedKeywords.length >= 1 || d.scheme === 'http' || d.hasAtSymbol || d.hasPunycode)
-  ) {
-    rawRisk = Math.max(rawRisk, 78);
-  } else if (d.hasAtSymbol && d.isIpHost) {
-    rawRisk = Math.max(rawRisk, 88);
-  } else if (d.isIpHost && d.matchedKeywords.length >= 1) {
-    rawRisk = Math.max(rawRisk, 82);
-  }
-
-  // Clean HTTPS trusted non-shopping domain (.edu/.gov/.org) without flags stays low
-  if (d.isTrustedNonShoppingTld && securityPenalty === 0 && d.scheme === 'https') {
-    rawRisk = Math.min(rawRisk, 14);
+  } else if (d.isHighRiskTld && d.matchedKeywords.length >= 1) {
+    rawRisk = Math.max(rawRisk, 58);
   }
 
   const riskPercentage = Math.max(1, Math.min(99, Math.round(rawRisk)));
   const { level: riskLevel, color: riskColor } = getRiskBand(riskPercentage);
 
-  // Refine category label when verified shopping domain vs impersonation/phishing
-  let category: WebsiteCategory = CLASS_DISPLAY_LABELS[predictedClass];
-  if (d.isVerifiedShopping && criticalFlagCount === 0 && !d.hasAtSymbol && !d.hasPunycode) {
-    category = 'Shopping Website';
-    predictedClass = 'genuine_shopping';
-  } else if (!d.isVerifiedShopping && (d.isBrandNotVerified || d.isTyposquat)) {
-    category = 'Suspicious Shopping Website';
-    if (predictedClass === 'genuine_shopping' || predictedClass === 'normal') {
-      predictedClass = 'fake_shopping';
-    }
-  } else if (!d.isVerifiedShopping && (d.hasAtSymbol || d.hasPunycode || d.isIpHost)) {
-    category = 'Phishing URL';
-    if (predictedClass === 'genuine_shopping' || predictedClass === 'normal' || predictedClass === 'suspicious') {
-      predictedClass = 'phishing';
-    }
-  }
-
   const securityStatus =
     riskPercentage <= 10
-      ? 'Clean — No Security Flags Detected'
+      ? 'Clean — Verified & No Security Flags'
       : riskPercentage <= 30
-        ? 'Mostly Clean — Minor Notes'
+        ? 'Low Risk — No Major Threats Found'
         : riskPercentage <= 50
           ? 'Caution — Verify Before Entering Data'
           : riskPercentage <= 75
@@ -489,16 +607,17 @@ export function analyzeUrl(rawInput: string):
 
   const recommendation =
     riskPercentage <= 10
-      ? 'Domain matches a verified legitimate site and static checks are clean. Still confirm the final payable amount at checkout.'
+      ? 'Exact domain is verified and static security checks are clean. Still confirm the final payable amount before paying.'
       : riskPercentage <= 30
-        ? 'No major threats found by static analysis. Verify the sender and confirm HTTPS padlock before sharing sensitive details.'
+        ? 'No phishing or impersonation indicators detected. Because this may be an unverified or HTTP site, double-check before entering card/UPI details.'
         : riskPercentage <= 50
-          ? 'Proceed cautiously. Do not rush into offers or enter UPI/card details until you independently confirm the official website.'
+          ? 'Proceed cautiously. Do not rush into offers or enter sensitive information until you confirm the official domain.'
           : riskPercentage <= 75
-            ? 'Avoid entering passwords, OTPs, or payment information. Visit the official app or type the verified domain manually.'
-            : 'Do NOT click, sign in, or pay on this URL. Likely brand impersonation, phishing, or high-risk scam destination.';
+            ? 'Avoid entering passwords, OTPs, or payment details. Visit the official app or type the verified domain manually.'
+            : 'Do NOT click, sign in, or pay on this URL. High likelihood of brand impersonation, phishing, or malicious destination.';
 
-  const mlConfidence = Math.round((probs[predictedClass] ?? topProb) * 1000) / 10;
+  // Keep AI prediction confidence strictly separate from riskPercentage
+  const mlConfidence = Math.round((probs[refinedClass] ?? topProb) * 1000) / 10;
 
   return {
     ok: true,
@@ -508,7 +627,7 @@ export function analyzeUrl(rawInput: string):
       enteredUrl: d.rawInput,
       normalizedUrl: d.normalizedUrl,
       category,
-      predictedClass,
+      predictedClass: refinedClass,
       riskPercentage,
       riskLevel,
       riskColor,
@@ -526,7 +645,7 @@ export function analyzeUrl(rawInput: string):
         queryLength: d.query.length,
         urlLength: d.normalizedUrl.length,
         hostnameEntropy: d.hostnameEntropy,
-        allowlistVerified: d.isVerifiedShopping,
+        allowlistVerified: d.isVerifiedShopping || d.isVerifiedNonShopping,
         liveReputationStatus: 'Safe static mode (no outbound fetch)',
         domainAgeStatus: 'Unavailable in offline browser mode',
         redirectTraceStatus: d.hasOpenRedirect

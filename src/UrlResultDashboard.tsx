@@ -38,15 +38,17 @@ interface UrlResultDashboardProps {
 
 const CLASS_ORDER: UrlClassKey[] = [
   'genuine_shopping',
+  'genuine_non_shopping',
+  'unknown',
+  'suspicious',
   'fake_shopping',
   'phishing',
-  'normal',
-  'suspicious',
 ];
 
 const CLASS_BAR_META: Record<UrlClassKey, { label: string; color: string }> = {
   genuine_shopping: { label: 'Genuine Shopping', color: '#16A34A' },
-  normal: { label: 'Normal Non-Shopping', color: '#0284C7' },
+  genuine_non_shopping: { label: 'Genuine Non-Shopping', color: '#0284C7' },
+  unknown: { label: 'Personal / Unknown', color: '#64748B' },
   suspicious: { label: 'Suspicious', color: '#E99A22' },
   fake_shopping: { label: 'Fake Shopping', color: '#EA580C' },
   phishing: { label: 'Phishing', color: '#DC2626' },
@@ -61,9 +63,44 @@ const CATEGORY_STYLE: Record<
       'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30',
     icon: ShoppingBag,
   },
-  'Non-Shopping Website': {
+  'Search & Tech Website': {
+    badgeClass: 'bg-sky-500/10 text-sky-700 dark:text-sky-300 border-sky-500/30',
+    icon: Globe,
+  },
+  'Social Media Website': {
+    badgeClass: 'bg-sky-500/10 text-sky-700 dark:text-sky-300 border-sky-500/30',
+    icon: Globe,
+  },
+  'Entertainment Website': {
+    badgeClass: 'bg-sky-500/10 text-sky-700 dark:text-sky-300 border-sky-500/30',
+    icon: Globe,
+  },
+  'Educational Website': {
     badgeClass:
-      'bg-sky-500/10 text-sky-700 dark:text-sky-300 border-sky-500/30',
+      'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30',
+    icon: ShieldCheck,
+  },
+  'Government Website': {
+    badgeClass:
+      'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30',
+    icon: ShieldCheck,
+  },
+  'News Website': {
+    badgeClass: 'bg-sky-500/10 text-sky-700 dark:text-sky-300 border-sky-500/30',
+    icon: Globe,
+  },
+  'Banking & Finance Website': {
+    badgeClass:
+      'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30',
+    icon: Lock,
+  },
+  'Non-Shopping Website': {
+    badgeClass: 'bg-sky-500/10 text-sky-700 dark:text-sky-300 border-sky-500/30',
+    icon: Globe,
+  },
+  'Personal / Unknown Website': {
+    badgeClass:
+      'bg-slate-500/10 text-slate-700 dark:text-slate-300 border-slate-500/30',
     icon: Globe,
   },
   'Suspicious Shopping Website': {
@@ -430,7 +467,7 @@ export function UrlResultDashboard({
                 ML Class Probability Breakdown
               </span>
               <span className="text-[11px] font-semibold text-slate-400 tabular-nums">
-                25 URL features
+                30 URL features
               </span>
             </div>
             <div className="space-y-2.5">
@@ -492,7 +529,9 @@ export function UrlResultDashboard({
               { label: 'Hostname Entropy', value: result.domainInfo.hostnameEntropy.toFixed(2), mono: false },
               {
                 label: 'Allowlist Match',
-                value: result.domainInfo.allowlistVerified ? 'Verified Shopping Domain' : 'Not on Verified List',
+                value: result.domainInfo.allowlistVerified
+                  ? 'Verified Domain'
+                  : 'Not on Verified List',
                 highlight: result.domainInfo.allowlistVerified ? 'safe' : 'neutral',
               },
               { label: 'Live Reputation', value: result.domainInfo.liveReputationStatus, mono: false },

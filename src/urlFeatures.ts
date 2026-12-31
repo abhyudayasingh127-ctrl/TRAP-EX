@@ -1,6 +1,7 @@
 /**
- * Shared URL validation, exact registered-domain (eTLD+1) parsing, and
- * 25-feature extraction mirrored 1:1 with ml/features.py.
+ * Shared URL validation, exact registered-domain (eTLD+1) parsing, verified
+ * shopping & non-shopping category registries, and 30-feature extraction
+ * mirrored 1:1 with ml/features.py.
  *
  * Security note: Never fetches or executes submitted URLs. Rejects unsafe
  * schemes (javascript:, data:, vbscript:, file:, etc.).
@@ -15,12 +16,13 @@ export const MULTI_PART_TLDS = new Set([
   'com.bd', 'com.ng', 'com.eg', 'com.sa', 'com.ae',
 ]);
 
+// Verified genuine e-commerce & shopping platforms (exact eTLD+1 match only)
 export const VERIFIED_SHOPPING_DOMAINS = new Set([
   // India major e-commerce & D2C
   'amazon.in', 'flipkart.com', 'myntra.com', 'meesho.com', 'ajio.com',
-  'nykaa.com', 'nykaafashion.com', 'tatacliq.com', 'snapdeal.com',
-  'croma.com', 'reliancedigital.in', 'jiomart.com', 'bigbasket.com',
-  'blinkit.com', 'zeptonow.com', 'swiggy.com', 'zomato.com',
+  'nykaa.com', 'nykaafashion.com', 'nykaaman.com', 'tatacliq.com',
+  'snapdeal.com', 'croma.com', 'reliancedigital.in', 'jiomart.com',
+  'bigbasket.com', 'blinkit.com', 'zeptonow.com', 'swiggy.com', 'zomato.com',
   'firstcry.com', 'lenskart.com', 'boat-lifestyle.com', 'vijaysales.com',
   'shoppersstop.com', 'lifestyle.in', 'lifestylestores.com', 'westside.com',
   'decathlon.in', 'mamaearth.in', 'bewakoof.com', 'pepperfry.com',
@@ -30,6 +32,11 @@ export const VERIFIED_SHOPPING_DOMAINS = new Set([
   'tanishq.co.in', 'bluestone.com', 'titan.co.in', 'fastrack.in',
   'noise.com', 'gonoise.com', 'oneplus.in', 'mi.com', 'samsung.com',
   'realme.com', 'hp.com', 'dell.com', 'lenovo.com', 'asus.com',
+  'dmart.in', 'dmartready.com', 'licious.in', 'cult.fit', 'zivame.com',
+  'clovia.com', 'snitch.co.in', 'thesouledstore.com', 'headphonezone.in',
+  'maxfashion.in', 'pantaloons.com', 'fabindia.com', 'biba.in',
+  'wforwoman.com', 'limeroad.com', 'craftsvilla.com', 'chumbak.com',
+  'healthkart.com', 'wowskinscience.com', 'mcaffeine.com',
   // Global major e-commerce
   'amazon.com', 'amazon.co.uk', 'amazon.de', 'amazon.ca', 'amazon.com.au',
   'amazon.co.jp', 'amazon.fr', 'amazon.es', 'amazon.it', 'amazon.sg',
@@ -40,10 +47,190 @@ export const VERIFIED_SHOPPING_DOMAINS = new Set([
   'zara.com', 'hm.com', 'uniqlo.com', 'sephora.com', 'asos.com',
   'macys.com', 'nordstrom.com', 'wayfair.com', 'chewy.com', 'newegg.com',
   'bhphotovideo.com', 'booking.com', 'expedia.com', 'makemytrip.com',
-  'goibibo.com', 'cleartrip.com', 'bookmyshow.com', 'nykaaman.com',
-  'dmart.in', 'dmartready.com', 'licious.in', 'cult.fit', 'zivame.com',
-  'clovia.com', 'snitch.co.in', 'thesouledstore.com', 'headphonezone.in',
+  'goibibo.com', 'cleartrip.com', 'bookmyshow.com',
 ]);
+
+// Verified non-shopping domain registry mapped to specific display categories
+export const VERIFIED_NON_SHOPPING_CATEGORIES: Record<string, string> = {
+  // Search, Tech & Developer Platforms
+  'google.com': 'Search & Tech Website',
+  'google.co.in': 'Search & Tech Website',
+  'google.co.uk': 'Search & Tech Website',
+  'bing.com': 'Search & Tech Website',
+  'duckduckgo.com': 'Search & Tech Website',
+  'yahoo.com': 'Search & Tech Website',
+  'microsoft.com': 'Search & Tech Website',
+  'github.com': 'Search & Tech Website',
+  'gitlab.com': 'Search & Tech Website',
+  'stackoverflow.com': 'Search & Tech Website',
+  'mozilla.org': 'Search & Tech Website',
+  'cloudflare.com': 'Search & Tech Website',
+  'vercel.com': 'Search & Tech Website',
+  'netlify.com': 'Search & Tech Website',
+  'docker.com': 'Search & Tech Website',
+  'kubernetes.io': 'Search & Tech Website',
+  'linux.org': 'Search & Tech Website',
+  'ubuntu.com': 'Search & Tech Website',
+  'python.org': 'Search & Tech Website',
+  'nodejs.org': 'Search & Tech Website',
+  'reactjs.org': 'Search & Tech Website',
+  'typescriptlang.org': 'Search & Tech Website',
+  'tailwindcss.com': 'Search & Tech Website',
+  'w3.org': 'Search & Tech Website',
+  'apache.org': 'Search & Tech Website',
+  'gnu.org': 'Search & Tech Website',
+  'openai.com': 'Search & Tech Website',
+  'anthropic.com': 'Search & Tech Website',
+  'deepmind.google': 'Search & Tech Website',
+  'notion.so': 'Search & Tech Website',
+  'figma.com': 'Search & Tech Website',
+  'canva.com': 'Search & Tech Website',
+  'dev.to': 'Search & Tech Website',
+  'medium.com': 'Search & Tech Website',
+  'openstreetmap.org': 'Search & Tech Website',
+  'weather.com': 'Search & Tech Website',
+  'timeanddate.com': 'Search & Tech Website',
+  'archive.org': 'Search & Tech Website',
+  // Social Media & Messaging
+  'instagram.com': 'Social Media Website',
+  'facebook.com': 'Social Media Website',
+  'fb.com': 'Social Media Website',
+  'whatsapp.com': 'Social Media Website',
+  'x.com': 'Social Media Website',
+  'twitter.com': 'Social Media Website',
+  'linkedin.com': 'Social Media Website',
+  'reddit.com': 'Social Media Website',
+  'quora.com': 'Social Media Website',
+  'pinterest.com': 'Social Media Website',
+  'snapchat.com': 'Social Media Website',
+  'telegram.org': 'Social Media Website',
+  'discord.com': 'Social Media Website',
+  'threads.net': 'Social Media Website',
+  'tumblr.com': 'Social Media Website',
+  // Entertainment & Media
+  'youtube.com': 'Entertainment Website',
+  'netflix.com': 'Entertainment Website',
+  'spotify.com': 'Entertainment Website',
+  'hotstar.com': 'Entertainment Website',
+  'jiocinema.com': 'Entertainment Website',
+  'sonyliv.com': 'Entertainment Website',
+  'zee5.com': 'Entertainment Website',
+  'primevideo.com': 'Entertainment Website',
+  'vimeo.com': 'Entertainment Website',
+  'twitch.tv': 'Entertainment Website',
+  'imdb.com': 'Entertainment Website',
+  'goodreads.com': 'Entertainment Website',
+  'espn.com': 'Entertainment Website',
+  'cricbuzz.com': 'Entertainment Website',
+  'espncricinfo.com': 'Entertainment Website',
+  'soundcloud.com': 'Entertainment Website',
+  'gaana.com': 'Entertainment Website',
+  'jiosaavn.com': 'Entertainment Website',
+  'mxplayer.in': 'Entertainment Website',
+  // Educational & Reference
+  'wikipedia.org': 'Educational Website',
+  'coursera.org': 'Educational Website',
+  'edx.org': 'Educational Website',
+  'khanacademy.org': 'Educational Website',
+  'geeksforgeeks.org': 'Educational Website',
+  'freecodecamp.org': 'Educational Website',
+  'w3schools.com': 'Educational Website',
+  'kaggle.com': 'Educational Website',
+  'arxiv.org': 'Educational Website',
+  'nature.com': 'Educational Website',
+  'sciencedirect.com': 'Educational Website',
+  'udemy.com': 'Educational Website',
+  'byjus.com': 'Educational Website',
+  'unacademy.com': 'Educational Website',
+  'pw.live': 'Educational Website',
+  'vedantu.com': 'Educational Website',
+  'toppr.com': 'Educational Website',
+  'mit.edu': 'Educational Website',
+  'stanford.edu': 'Educational Website',
+  'harvard.edu': 'Educational Website',
+  'berkeley.edu': 'Educational Website',
+  'cmu.edu': 'Educational Website',
+  'princeton.edu': 'Educational Website',
+  'yale.edu': 'Educational Website',
+  'caltech.edu': 'Educational Website',
+  'ox.ac.uk': 'Educational Website',
+  'cam.ac.uk': 'Educational Website',
+  'iitb.ac.in': 'Educational Website',
+  'iitd.ac.in': 'Educational Website',
+  'iitm.ac.in': 'Educational Website',
+  'iisc.ac.in': 'Educational Website',
+  'nptel.ac.in': 'Educational Website',
+  'du.ac.in': 'Educational Website',
+  'bhu.ac.in': 'Educational Website',
+  'jnu.ac.in': 'Educational Website',
+  'bits-pilani.ac.in': 'Educational Website',
+  'vit.ac.in': 'Educational Website',
+  // Government & Public Institutions
+  'india.gov.in': 'Government Website',
+  'nic.in': 'Government Website',
+  'ugc.gov.in': 'Government Website',
+  'isro.gov.in': 'Government Website',
+  'cbse.gov.in': 'Government Website',
+  'ncert.nic.in': 'Government Website',
+  'incometax.gov.in': 'Government Website',
+  'uidai.gov.in': 'Government Website',
+  'digilocker.gov.in': 'Government Website',
+  'epfindia.gov.in': 'Government Website',
+  'mygov.in': 'Government Website',
+  'nasa.gov': 'Government Website',
+  'noaa.gov': 'Government Website',
+  'who.int': 'Government Website',
+  'un.org': 'Government Website',
+  'usa.gov': 'Government Website',
+  'gov.uk': 'Government Website',
+  // News & Journalism
+  'bbc.com': 'News Website',
+  'bbc.co.uk': 'News Website',
+  'reuters.com': 'News Website',
+  'thehindu.com': 'News Website',
+  'indianexpress.com': 'News Website',
+  'ndtv.com': 'News Website',
+  'timesofindia.indiatimes.com': 'News Website',
+  'indiatimes.com': 'News Website',
+  'hindustantimes.com': 'News Website',
+  'livemint.com': 'News Website',
+  'economictimes.indiatimes.com': 'News Website',
+  'nytimes.com': 'News Website',
+  'theguardian.com': 'News Website',
+  'apnews.com': 'News Website',
+  'cnn.com': 'News Website',
+  'forbes.com': 'News Website',
+  'bloomberg.com': 'News Website',
+  'techcrunch.com': 'News Website',
+  'theverge.com': 'News Website',
+  'aajtak.in': 'News Website',
+  'indiatoday.in': 'News Website',
+  // Banking & Financial Services
+  'sbi.co.in': 'Banking & Finance Website',
+  'onlinesbi.sbi': 'Banking & Finance Website',
+  'hdfcbank.com': 'Banking & Finance Website',
+  'icicibank.com': 'Banking & Finance Website',
+  'axisbank.com': 'Banking & Finance Website',
+  'kotak.com': 'Banking & Finance Website',
+  'pnbindia.in': 'Banking & Finance Website',
+  'bankofbaroda.in': 'Banking & Finance Website',
+  'canarabank.com': 'Banking & Finance Website',
+  'rbi.org.in': 'Banking & Finance Website',
+  'npci.org.in': 'Banking & Finance Website',
+  'paypal.com': 'Banking & Finance Website',
+  'paytm.com': 'Banking & Finance Website',
+  'phonepe.com': 'Banking & Finance Website',
+  'razorpay.com': 'Banking & Finance Website',
+  'stripe.com': 'Banking & Finance Website',
+  'visa.com': 'Banking & Finance Website',
+  'mastercard.com': 'Banking & Finance Website',
+  'chase.com': 'Banking & Finance Website',
+  'bankofamerica.com': 'Banking & Finance Website',
+  'citi.com': 'Banking & Finance Website',
+  'hsbc.com': 'Banking & Finance Website',
+  'zerodha.com': 'Banking & Finance Website',
+  'groww.in': 'Banking & Finance Website',
+};
 
 export const SHOPPING_BRAND_TOKENS = [
   'amazon', 'flipkart', 'myntra', 'meesho', 'ajio', 'nykaa', 'tatacliq',
@@ -52,7 +239,15 @@ export const SHOPPING_BRAND_TOKENS = [
   'pepperfry', 'shopsy', 'purplle', 'pharmeasy', 'netmeds', 'tanishq',
   'apple', 'ebay', 'etsy', 'walmart', 'target', 'bestbuy', 'ikea',
   'aliexpress', 'alibaba', 'nike', 'adidas', 'puma', 'zara', 'sephora',
-  'paytm', 'phonepe', 'gpay', 'makemytrip', 'bookmyshow', 'reliance',
+  'makemytrip', 'bookmyshow', 'reliance',
+];
+
+export const NON_SHOPPING_BRAND_TOKENS = [
+  'google', 'youtube', 'instagram', 'facebook', 'whatsapp', 'netflix',
+  'spotify', 'linkedin', 'microsoft', 'paypal', 'paytm', 'phonepe',
+  'gpay', 'hdfcbank', 'icicibank', 'axisbank', 'onlinesbi', 'incometax',
+  'aadhaar', 'epfo', 'digilocker', 'hotstar', 'twitter', 'snapchat',
+  'telegram', 'discord', 'github', 'wikipedia',
 ];
 
 export const URL_SHORTENERS = new Set([
@@ -69,8 +264,8 @@ export const HIGH_RISK_TLDS = new Set([
 ]);
 
 export const TRUSTED_NON_SHOPPING_TLDS = new Set([
-  'edu', 'gov', 'ac.in', 'gov.in', 'edu.in', 'res.in', 'org', 'ac.uk', 'gov.uk',
-  'edu.au', 'gov.au',
+  'edu', 'gov', 'ac.in', 'gov.in', 'edu.in', 'res.in', 'nic.in',
+  'ac.uk', 'gov.uk', 'edu.au', 'gov.au', 'mil', 'int',
 ]);
 
 export const SUSPICIOUS_KEYWORDS = [
@@ -80,7 +275,20 @@ export const SUSPICIOUS_KEYWORDS = [
   'suspend', 'suspended', 'urgent', 'alert', 'jackpot', 'lucky', 'lottery',
   'cashback', 'voucher', 'coupon', 'giveaway', 'confirm', 'unlock',
   'billing', 'wallet', 'reset', 'auth', 'checkout-verify', 'mega-sale',
-  'flash-sale', '99store', 'clearance', 'unclaimed', 'congrats',
+  'flash-sale', '99store', 'clearance', 'unclaimed', 'congrats', 'airdrop',
+];
+
+export const SHOPPING_PATH_HINTS = [
+  '/dp/', '/product/', '/products/', '/p/', '/shop', '/store', '/cart',
+  '/checkout', '/buy', '/orders', '/wishlist', '/deals', '/sale',
+  '/category/', '/grocery', '/beauty', '/shoes', '/fashion',
+];
+
+export const GENERIC_INFO_PATH_HINTS = [
+  '/docs', '/wiki', '/research', '/about', '/blog', '/news', '/courses',
+  '/contact', '/articles', '/tutorials', '/watch', '/reel', '/posts',
+  '/profile', '/explore', '/status', '/services', '/help', '/portfolio',
+  '/projects', '/resume', '/menu',
 ];
 
 export const FEATURE_NAMES = [
@@ -109,6 +317,11 @@ export const FEATURE_NAMES = [
   'has_unusual_port',
   'has_open_redirect_param',
   'double_slash_in_path',
+  'is_verified_non_shopping_domain',
+  'has_non_shopping_brand_not_verified',
+  'is_typosquat_non_shopping_brand',
+  'has_shopping_path_hint',
+  'has_generic_info_path_hint',
 ] as const;
 
 export type FeatureName = (typeof FEATURE_NAMES)[number];
@@ -127,8 +340,11 @@ export interface ParsedUrlDetails {
   features: Record<FeatureName, number>;
   featureVector: number[];
   matchedBrand: string | null;
+  matchedNonShoppingBrand: string | null;
   matchedKeywords: string[];
+  verifiedNonShoppingCategory: string | null;
   isVerifiedShopping: boolean;
+  isVerifiedNonShopping: boolean;
   isShortener: boolean;
   isHighRiskTld: boolean;
   isTrustedNonShoppingTld: boolean;
@@ -139,6 +355,9 @@ export interface ParsedUrlDetails {
   hasUnusualPort: boolean;
   isBrandNotVerified: boolean;
   isTyposquat: boolean;
+  isNonShoppingBrandNotVerified: boolean;
+  isNonShoppingTyposquat: boolean;
+  hasShoppingPathHint: boolean;
   hostnameEntropy: number;
 }
 
@@ -178,12 +397,10 @@ export function levenshtein(a: string, b: string): number {
 export function isIpHostname(hostname: string): boolean {
   const clean = hostname.replace(/^\[|\]$/g, '');
   if (!clean) return false;
-  // IPv4 strict check
   const v4 = clean.split('.');
   if (v4.length === 4 && v4.every((part) => /^\d{1,3}$/.test(part) && Number(part) >= 0 && Number(part) <= 255)) {
     return true;
   }
-  // IPv6 basic check (contains colon and valid hex/colon/dot chars)
   if (clean.includes(':') && /^[0-9a-fA-F:.]+$/.test(clean)) {
     return true;
   }
@@ -233,17 +450,18 @@ export function shannonEntropy(text: string): number {
   return entropy;
 }
 
-function detectBrandSignals(
+function detectTokenSignals(
   hostname: string,
   registeredDomain: string,
-  isVerified: boolean
+  isVerified: boolean,
+  tokens: string[]
 ): {
-  hasBrandNotVerified: boolean;
+  hasBrand: boolean;
   isTyposquat: boolean;
   matchedBrand: string | null;
 } {
   if (isVerified || !hostname || isIpHostname(hostname)) {
-    return { hasBrandNotVerified: false, isTyposquat: false, matchedBrand: null };
+    return { hasBrand: false, isTyposquat: false, matchedBrand: null };
   }
 
   const hostLower = hostname.toLowerCase();
@@ -254,19 +472,19 @@ function detectBrandSignals(
   const hostNorm = normalizeHomoglyphs(hostWithoutTld);
   const regLabelNorm = normalizeHomoglyphs(regLabel);
 
-  let hasBrandNotVerified = false;
+  let hasBrand = false;
   let isTyposquat = false;
   let matchedBrand: string | null = null;
 
-  for (const token of SHOPPING_BRAND_TOKENS) {
+  for (const token of tokens) {
     if (token.length < 4) continue;
     if (hostWithoutTld.includes(token)) {
-      hasBrandNotVerified = true;
+      hasBrand = true;
       matchedBrand = matchedBrand ?? token;
     }
     if (hostNorm.includes(token) && !hostWithoutTld.includes(token)) {
       isTyposquat = true;
-      hasBrandNotVerified = true;
+      hasBrand = true;
       matchedBrand = matchedBrand ?? token;
     }
 
@@ -278,18 +496,18 @@ function detectBrandSignals(
         const dist = levenshtein(cleaned, token);
         if (dist > 0 && dist <= maxDist) {
           isTyposquat = true;
-          hasBrandNotVerified = true;
+          hasBrand = true;
           matchedBrand = matchedBrand ?? token;
         } else if (dist === 0 && candidate !== regLabel) {
           isTyposquat = true;
-          hasBrandNotVerified = true;
+          hasBrand = true;
           matchedBrand = matchedBrand ?? token;
         }
       }
     }
   }
 
-  return { hasBrandNotVerified, isTyposquat, matchedBrand };
+  return { hasBrand, isTyposquat, matchedBrand };
 }
 
 export function validateAndExtractUrl(rawInput: string):
@@ -352,17 +570,30 @@ export function validateAndExtractUrl(rawInput: string):
   const subLabels = subdomain
     .split('.')
     .filter((s) => s.length > 0 && s !== 'www');
-  const isVerified = !hasIp && VERIFIED_SHOPPING_DOMAINS.has(registeredDomain);
+  const isVerifiedShopping = !hasIp && VERIFIED_SHOPPING_DOMAINS.has(registeredDomain);
+  const verifiedNonShoppingCategory = !hasIp
+    ? (VERIFIED_NON_SHOPPING_CATEGORIES[registeredDomain] ??
+        VERIFIED_NON_SHOPPING_CATEGORIES[hostname] ??
+        null)
+    : null;
+  const isVerifiedNonShopping = verifiedNonShoppingCategory !== null;
   const isShortener = !hasIp && URL_SHORTENERS.has(registeredDomain);
   const isHighRiskTld = !hasIp && HIGH_RISK_TLDS.has(tld);
   const isTrustedNonShoppingTld = !hasIp && TRUSTED_NON_SHOPPING_TLDS.has(tld);
-  const { hasBrandNotVerified, isTyposquat, matchedBrand } = detectBrandSignals(
+
+  const shopSig = detectTokenSignals(
     hostname,
     registeredDomain,
-    isVerified
+    isVerifiedShopping,
+    SHOPPING_BRAND_TOKENS
+  );
+  const nonShopSig = detectTokenSignals(
+    hostname,
+    registeredDomain,
+    isVerifiedNonShopping,
+    NON_SHOPPING_BRAND_TOKENS
   );
 
-  // Mirror Python urlparse path/query normalization: strip trailing empty root slash differences accurately
   const urlForLength = candidate;
   const path = parsed.pathname || '';
   const query = parsed.search ? parsed.search.slice(1) : '';
@@ -373,6 +604,7 @@ export function validateAndExtractUrl(rawInput: string):
     : registeredDomain;
 
   const lowerFull = urlForLength.toLowerCase();
+  const lowerPath = path.toLowerCase();
   const matchedKeywords = SUSPICIOUS_KEYWORDS.filter((kw) => lowerFull.includes(kw));
   const hasAtSymbol = urlForLength.split('#')[0].includes('@');
   const hasPunycode = hostname.includes('xn--');
@@ -385,6 +617,8 @@ export function validateAndExtractUrl(rawInput: string):
   const doubleSlashInPath = path.includes('//');
   const specialChars = (urlForLength.match(/[@?=&%_~;]/g) || []).length;
   const entropy = Number(shannonEntropy(regLabel).toFixed(6));
+  const hasShoppingPathHint = SHOPPING_PATH_HINTS.some((h) => lowerPath.includes(h));
+  const hasGenericInfoPathHint = GENERIC_INFO_PATH_HINTS.some((h) => lowerPath.includes(h));
 
   const features: Record<FeatureName, number> = {
     is_https: scheme === 'https' ? 1 : 0,
@@ -403,15 +637,20 @@ export function validateAndExtractUrl(rawInput: string):
     has_punycode: hasPunycode ? 1 : 0,
     is_shortener: isShortener ? 1 : 0,
     is_high_risk_tld: isHighRiskTld ? 1 : 0,
-    is_verified_shopping_domain: isVerified ? 1 : 0,
+    is_verified_shopping_domain: isVerifiedShopping ? 1 : 0,
     is_trusted_non_shopping_tld: isTrustedNonShoppingTld ? 1 : 0,
-    has_brand_not_verified: hasBrandNotVerified ? 1 : 0,
-    is_typosquat_brand: isTyposquat ? 1 : 0,
+    has_brand_not_verified: shopSig.hasBrand ? 1 : 0,
+    is_typosquat_brand: shopSig.isTyposquat ? 1 : 0,
     hostname_entropy: entropy,
     suspicious_keyword_count: matchedKeywords.length,
     has_unusual_port: hasUnusualPort ? 1 : 0,
     has_open_redirect_param: hasOpenRedirect ? 1 : 0,
     double_slash_in_path: doubleSlashInPath ? 1 : 0,
+    is_verified_non_shopping_domain: isVerifiedNonShopping ? 1 : 0,
+    has_non_shopping_brand_not_verified: nonShopSig.hasBrand ? 1 : 0,
+    is_typosquat_non_shopping_brand: nonShopSig.isTyposquat ? 1 : 0,
+    has_shopping_path_hint: hasShoppingPathHint ? 1 : 0,
+    has_generic_info_path_hint: hasGenericInfoPathHint ? 1 : 0,
   };
 
   const featureVector = FEATURE_NAMES.map((name) => features[name]);
@@ -431,9 +670,12 @@ export function validateAndExtractUrl(rawInput: string):
       query,
       features,
       featureVector,
-      matchedBrand,
+      matchedBrand: shopSig.matchedBrand,
+      matchedNonShoppingBrand: nonShopSig.matchedBrand,
       matchedKeywords,
-      isVerifiedShopping: isVerified,
+      verifiedNonShoppingCategory,
+      isVerifiedShopping,
+      isVerifiedNonShopping,
       isShortener,
       isHighRiskTld,
       isTrustedNonShoppingTld,
@@ -442,8 +684,11 @@ export function validateAndExtractUrl(rawInput: string):
       hasAtSymbol,
       hasOpenRedirect,
       hasUnusualPort,
-      isBrandNotVerified: hasBrandNotVerified,
-      isTyposquat,
+      isBrandNotVerified: shopSig.hasBrand,
+      isTyposquat: shopSig.isTyposquat,
+      isNonShoppingBrandNotVerified: nonShopSig.hasBrand,
+      isNonShoppingTyposquat: nonShopSig.isTyposquat,
+      hasShoppingPathHint,
       hostnameEntropy: entropy,
     },
   };

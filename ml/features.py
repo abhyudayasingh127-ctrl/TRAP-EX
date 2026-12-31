@@ -1,7 +1,15 @@
-"""Shared URL parsing, exact registered-domain matching, and 25-feature extractor.
+"""Shared URL parsing, exact registered-domain matching, and 30-feature extractor.
 
-This module is mirrored 1:1 in src/urlFeatures.ts so browser Random Forest
-inference matches Python Scikit-learn predictions with exact feature parity.
+Supports 6 distinct ML classes:
+  0 - genuine_shopping
+  1 - genuine_non_shopping
+  2 - fake_shopping
+  3 - phishing
+  4 - suspicious
+  5 - unknown
+
+Mirrored 1:1 in src/urlFeatures.ts so browser Random Forest inference matches
+Python Scikit-learn predictions with exact feature parity.
 """
 
 from __future__ import annotations
@@ -10,7 +18,7 @@ import ipaddress
 import math
 import re
 from collections import Counter
-from typing import Dict, List, Tuple
+from typing import Dict, List, Optional, Tuple
 from urllib.parse import urlparse
 
 MULTI_PART_TLDS = {
@@ -22,12 +30,13 @@ MULTI_PART_TLDS = {
     "com.bd", "com.ng", "com.eg", "com.sa", "com.ae",
 }
 
+# Verified genuine e-commerce & shopping platforms (exact eTLD+1 match only)
 VERIFIED_SHOPPING_DOMAINS = {
     # India major e-commerce & D2C
     "amazon.in", "flipkart.com", "myntra.com", "meesho.com", "ajio.com",
-    "nykaa.com", "nykaafashion.com", "tatacliq.com", "snapdeal.com",
-    "croma.com", "reliancedigital.in", "jiomart.com", "bigbasket.com",
-    "blinkit.com", "zeptonow.com", "swiggy.com", "zomato.com",
+    "nykaa.com", "nykaafashion.com", "nykaaman.com", "tatacliq.com",
+    "snapdeal.com", "croma.com", "reliancedigital.in", "jiomart.com",
+    "bigbasket.com", "blinkit.com", "zeptonow.com", "swiggy.com", "zomato.com",
     "firstcry.com", "lenskart.com", "boat-lifestyle.com", "vijaysales.com",
     "shoppersstop.com", "lifestyle.in", "lifestylestores.com", "westside.com",
     "decathlon.in", "mamaearth.in", "bewakoof.com", "pepperfry.com",
@@ -37,6 +46,11 @@ VERIFIED_SHOPPING_DOMAINS = {
     "tanishq.co.in", "bluestone.com", "titan.co.in", "fastrack.in",
     "noise.com", "gonoise.com", "oneplus.in", "mi.com", "samsung.com",
     "realme.com", "hp.com", "dell.com", "lenovo.com", "asus.com",
+    "dmart.in", "dmartready.com", "licious.in", "cult.fit", "zivame.com",
+    "clovia.com", "snitch.co.in", "thesouledstore.com", "headphonezone.in",
+    "maxfashion.in", "pantaloons.com", "fabindia.com", "biba.in",
+    "wforwoman.com", "limeroad.com", "craftsvilla.com", "chumbak.com",
+    "healthkart.com", "wowskinscience.com", "mcaffeine.com",
     # Global major e-commerce
     "amazon.com", "amazon.co.uk", "amazon.de", "amazon.ca", "amazon.com.au",
     "amazon.co.jp", "amazon.fr", "amazon.es", "amazon.it", "amazon.sg",
@@ -47,9 +61,189 @@ VERIFIED_SHOPPING_DOMAINS = {
     "zara.com", "hm.com", "uniqlo.com", "sephora.com", "asos.com",
     "macys.com", "nordstrom.com", "wayfair.com", "chewy.com", "newegg.com",
     "bhphotovideo.com", "booking.com", "expedia.com", "makemytrip.com",
-    "goibibo.com", "cleartrip.com", "bookmyshow.com", "nykaaman.com",
-    "dmart.in", "dmartready.com", "licious.in", "cult.fit", "zivame.com",
-    "clovia.com", "snitch.co.in", "thesouledstore.com", "headphonezone.in",
+    "goibibo.com", "cleartrip.com", "bookmyshow.com",
+}
+
+# Verified non-shopping domain registry mapped to specific display categories
+VERIFIED_NON_SHOPPING_CATEGORIES: Dict[str, str] = {
+    # Search, Tech & Developer Platforms
+    "google.com": "Search & Tech Website",
+    "google.co.in": "Search & Tech Website",
+    "google.co.uk": "Search & Tech Website",
+    "bing.com": "Search & Tech Website",
+    "duckduckgo.com": "Search & Tech Website",
+    "yahoo.com": "Search & Tech Website",
+    "microsoft.com": "Search & Tech Website",
+    "github.com": "Search & Tech Website",
+    "gitlab.com": "Search & Tech Website",
+    "stackoverflow.com": "Search & Tech Website",
+    "mozilla.org": "Search & Tech Website",
+    "cloudflare.com": "Search & Tech Website",
+    "vercel.com": "Search & Tech Website",
+    "netlify.com": "Search & Tech Website",
+    "docker.com": "Search & Tech Website",
+    "kubernetes.io": "Search & Tech Website",
+    "linux.org": "Search & Tech Website",
+    "ubuntu.com": "Search & Tech Website",
+    "python.org": "Search & Tech Website",
+    "nodejs.org": "Search & Tech Website",
+    "reactjs.org": "Search & Tech Website",
+    "typescriptlang.org": "Search & Tech Website",
+    "tailwindcss.com": "Search & Tech Website",
+    "w3.org": "Search & Tech Website",
+    "apache.org": "Search & Tech Website",
+    "gnu.org": "Search & Tech Website",
+    "openai.com": "Search & Tech Website",
+    "anthropic.com": "Search & Tech Website",
+    "deepmind.google": "Search & Tech Website",
+    "notion.so": "Search & Tech Website",
+    "figma.com": "Search & Tech Website",
+    "canva.com": "Search & Tech Website",
+    "dev.to": "Search & Tech Website",
+    "medium.com": "Search & Tech Website",
+    "openstreetmap.org": "Search & Tech Website",
+    "weather.com": "Search & Tech Website",
+    "timeanddate.com": "Search & Tech Website",
+    "archive.org": "Search & Tech Website",
+    # Social Media & Messaging
+    "instagram.com": "Social Media Website",
+    "facebook.com": "Social Media Website",
+    "fb.com": "Social Media Website",
+    "whatsapp.com": "Social Media Website",
+    "x.com": "Social Media Website",
+    "twitter.com": "Social Media Website",
+    "linkedin.com": "Social Media Website",
+    "reddit.com": "Social Media Website",
+    "quora.com": "Social Media Website",
+    "pinterest.com": "Social Media Website",
+    "snapchat.com": "Social Media Website",
+    "telegram.org": "Social Media Website",
+    "discord.com": "Social Media Website",
+    "threads.net": "Social Media Website",
+    "tumblr.com": "Social Media Website",
+    # Entertainment & Media
+    "youtube.com": "Entertainment Website",
+    "netflix.com": "Entertainment Website",
+    "spotify.com": "Entertainment Website",
+    "hotstar.com": "Entertainment Website",
+    "jiocinema.com": "Entertainment Website",
+    "sonyliv.com": "Entertainment Website",
+    "zee5.com": "Entertainment Website",
+    "primevideo.com": "Entertainment Website",
+    "vimeo.com": "Entertainment Website",
+    "twitch.tv": "Entertainment Website",
+    "imdb.com": "Entertainment Website",
+    "goodreads.com": "Entertainment Website",
+    "espn.com": "Entertainment Website",
+    "cricbuzz.com": "Entertainment Website",
+    "espncricinfo.com": "Entertainment Website",
+    "soundcloud.com": "Entertainment Website",
+    "gaana.com": "Entertainment Website",
+    "jiosaavn.com": "Entertainment Website",
+    "mxplayer.in": "Entertainment Website",
+    # Educational & Reference
+    "wikipedia.org": "Educational Website",
+    "coursera.org": "Educational Website",
+    "edx.org": "Educational Website",
+    "khanacademy.org": "Educational Website",
+    "geeksforgeeks.org": "Educational Website",
+    "freecodecamp.org": "Educational Website",
+    "w3schools.com": "Educational Website",
+    "kaggle.com": "Educational Website",
+    "arxiv.org": "Educational Website",
+    "nature.com": "Educational Website",
+    "sciencedirect.com": "Educational Website",
+    "udemy.com": "Educational Website",
+    "byjus.com": "Educational Website",
+    "unacademy.com": "Educational Website",
+    "pw.live": "Educational Website",
+    "vedantu.com": "Educational Website",
+    "toppr.com": "Educational Website",
+    "mit.edu": "Educational Website",
+    "stanford.edu": "Educational Website",
+    "harvard.edu": "Educational Website",
+    "berkeley.edu": "Educational Website",
+    "cmu.edu": "Educational Website",
+    "princeton.edu": "Educational Website",
+    "yale.edu": "Educational Website",
+    "caltech.edu": "Educational Website",
+    "ox.ac.uk": "Educational Website",
+    "cam.ac.uk": "Educational Website",
+    "iitb.ac.in": "Educational Website",
+    "iitd.ac.in": "Educational Website",
+    "iitm.ac.in": "Educational Website",
+    "iisc.ac.in": "Educational Website",
+    "nptel.ac.in": "Educational Website",
+    "du.ac.in": "Educational Website",
+    "bhu.ac.in": "Educational Website",
+    "jnu.ac.in": "Educational Website",
+    "bits-pilani.ac.in": "Educational Website",
+    "vit.ac.in": "Educational Website",
+    # Government & Public Institutions
+    "india.gov.in": "Government Website",
+    "nic.in": "Government Website",
+    "ugc.gov.in": "Government Website",
+    "isro.gov.in": "Government Website",
+    "cbse.gov.in": "Government Website",
+    "ncert.nic.in": "Government Website",
+    "incometax.gov.in": "Government Website",
+    "uidai.gov.in": "Government Website",
+    "digilocker.gov.in": "Government Website",
+    "epfindia.gov.in": "Government Website",
+    "mygov.in": "Government Website",
+    "nasa.gov": "Government Website",
+    "noaa.gov": "Government Website",
+    "who.int": "Government Website",
+    "un.org": "Government Website",
+    "usa.gov": "Government Website",
+    "gov.uk": "Government Website",
+    # News & Journalism
+    "bbc.com": "News Website",
+    "bbc.co.uk": "News Website",
+    "reuters.com": "News Website",
+    "thehindu.com": "News Website",
+    "indianexpress.com": "News Website",
+    "ndtv.com": "News Website",
+    "timesofindia.indiatimes.com": "News Website",
+    "indiatimes.com": "News Website",
+    "hindustantimes.com": "News Website",
+    "livemint.com": "News Website",
+    "economictimes.indiatimes.com": "News Website",
+    "nytimes.com": "News Website",
+    "theguardian.com": "News Website",
+    "apnews.com": "News Website",
+    "cnn.com": "News Website",
+    "forbes.com": "News Website",
+    "bloomberg.com": "News Website",
+    "techcrunch.com": "News Website",
+    "theverge.com": "News Website",
+    "aajtak.in": "News Website",
+    "indiatoday.in": "News Website",
+    # Banking & Financial Services
+    "sbi.co.in": "Banking & Finance Website",
+    "onlinesbi.sbi": "Banking & Finance Website",
+    "hdfcbank.com": "Banking & Finance Website",
+    "icicibank.com": "Banking & Finance Website",
+    "axisbank.com": "Banking & Finance Website",
+    "kotak.com": "Banking & Finance Website",
+    "pnbindia.in": "Banking & Finance Website",
+    "bankofbaroda.in": "Banking & Finance Website",
+    "canarabank.com": "Banking & Finance Website",
+    "rbi.org.in": "Banking & Finance Website",
+    "npci.org.in": "Banking & Finance Website",
+    "paypal.com": "Banking & Finance Website",
+    "paytm.com": "Banking & Finance Website",
+    "phonepe.com": "Banking & Finance Website",
+    "razorpay.com": "Banking & Finance Website",
+    "stripe.com": "Banking & Finance Website",
+    "visa.com": "Banking & Finance Website",
+    "mastercard.com": "Banking & Finance Website",
+    "chase.com": "Banking & Finance Website",
+    "bankofamerica.com": "Banking & Finance Website",
+    "citi.com": "Banking & Finance Website",
+    "hsbc.com": "Banking & Finance Website",
+    "zerodha.com": "Banking & Finance Website",
+    "groww.in": "Banking & Finance Website",
 }
 
 SHOPPING_BRAND_TOKENS = [
@@ -59,7 +253,15 @@ SHOPPING_BRAND_TOKENS = [
     "pepperfry", "shopsy", "purplle", "pharmeasy", "netmeds", "tanishq",
     "apple", "ebay", "etsy", "walmart", "target", "bestbuy", "ikea",
     "aliexpress", "alibaba", "nike", "adidas", "puma", "zara", "sephora",
-    "paytm", "phonepe", "gpay", "makemytrip", "bookmyshow", "reliance",
+    "makemytrip", "bookmyshow", "reliance",
+]
+
+NON_SHOPPING_BRAND_TOKENS = [
+    "google", "youtube", "instagram", "facebook", "whatsapp", "netflix",
+    "spotify", "linkedin", "microsoft", "paypal", "paytm", "phonepe",
+    "gpay", "hdfcbank", "icicibank", "axisbank", "onlinesbi", "incometax",
+    "aadhaar", "epfo", "digilocker", "hotstar", "twitter", "snapchat",
+    "telegram", "discord", "github", "wikipedia",
 ]
 
 URL_SHORTENERS = {
@@ -76,8 +278,8 @@ HIGH_RISK_TLDS = {
 }
 
 TRUSTED_NON_SHOPPING_TLDS = {
-    "edu", "gov", "ac.in", "gov.in", "edu.in", "res.in", "org", "ac.uk", "gov.uk",
-    "edu.au", "gov.au",
+    "edu", "gov", "ac.in", "gov.in", "edu.in", "res.in", "nic.in",
+    "ac.uk", "gov.uk", "edu.au", "gov.au", "mil", "int",
 }
 
 SUSPICIOUS_KEYWORDS = [
@@ -87,7 +289,20 @@ SUSPICIOUS_KEYWORDS = [
     "suspend", "suspended", "urgent", "alert", "jackpot", "lucky", "lottery",
     "cashback", "voucher", "coupon", "giveaway", "confirm", "unlock",
     "billing", "wallet", "reset", "auth", "checkout-verify", "mega-sale",
-    "flash-sale", "99store", "clearance", "unclaimed", "congrats",
+    "flash-sale", "99store", "clearance", "unclaimed", "congrats", "airdrop",
+]
+
+SHOPPING_PATH_HINTS = [
+    "/dp/", "/product/", "/products/", "/p/", "/shop", "/store", "/cart",
+    "/checkout", "/buy", "/orders", "/wishlist", "/deals", "/sale",
+    "/category/", "/grocery", "/beauty", "/shoes", "/fashion",
+]
+
+GENERIC_INFO_PATH_HINTS = [
+    "/docs", "/wiki", "/research", "/about", "/blog", "/news", "/courses",
+    "/contact", "/articles", "/tutorials", "/watch", "/reel", "/posts",
+    "/profile", "/explore", "/status", "/services", "/help", "/portfolio",
+    "/projects", "/resume", "/menu",
 ]
 
 FEATURE_NAMES: List[str] = [
@@ -116,14 +331,20 @@ FEATURE_NAMES: List[str] = [
     "has_unusual_port",
     "has_open_redirect_param",
     "double_slash_in_path",
+    "is_verified_non_shopping_domain",
+    "has_non_shopping_brand_not_verified",
+    "is_typosquat_non_shopping_brand",
+    "has_shopping_path_hint",
+    "has_generic_info_path_hint",
 ]
 
 CLASS_NAMES: List[str] = [
     "genuine_shopping",
+    "genuine_non_shopping",
     "fake_shopping",
     "phishing",
-    "normal",
     "suspicious",
+    "unknown",
 ]
 
 
@@ -195,36 +416,38 @@ def shannon_entropy(text: str) -> float:
     return -sum((c / length) * math.log2(c / length) for c in counts.values())
 
 
-def _detect_brand_signals(
-    hostname: str, registered_domain: str, is_verified: bool
-) -> Tuple[bool, bool]:
-    """Return (has_brand_not_verified, is_typosquat_brand)."""
+def _detect_tokens_signals(
+    hostname: str,
+    registered_domain: str,
+    is_verified: bool,
+    tokens: List[str],
+) -> Tuple[bool, bool, Optional[str]]:
     if is_verified or not hostname or is_ip_hostname(hostname):
-        return False, False
+        return False, False, None
 
     host_lower = hostname.lower()
     reg_lower = registered_domain.lower()
     labels = [p for p in host_lower.split(".") if p]
     reg_label = reg_lower.split(".")[0] if "." in reg_lower else reg_lower
-    # Ignore pure TLD labels when checking brand tokens
     host_without_tld = ".".join(labels[:-1]) if len(labels) > 1 else host_lower
     host_norm = _normalize_homoglyphs(host_without_tld)
     reg_label_norm = _normalize_homoglyphs(reg_label)
 
-    has_brand_not_verified = False
+    has_brand = False
     is_typosquat = False
+    matched: Optional[str] = None
 
-    for token in SHOPPING_BRAND_TOKENS:
+    for token in tokens:
         if len(token) < 4:
             continue
         if token in host_without_tld:
-            # Skip known unrelated legitimate substring collisions (e.g., "target" inside non-brand words if needed)
-            has_brand_not_verified = True
+            has_brand = True
+            matched = matched or token
         if token in host_norm and token not in host_without_tld:
             is_typosquat = True
-            has_brand_not_verified = True
+            has_brand = True
+            matched = matched or token
 
-        # Check fuzzy edit distance on the registered domain primary label
         for candidate in (reg_label, reg_label_norm):
             cleaned = re.sub(r"[^a-z]", "", candidate)
             if not cleaned or len(cleaned) < 4:
@@ -234,13 +457,14 @@ def _detect_brand_signals(
                 dist = _levenshtein(cleaned, token)
                 if 0 < dist <= max_dist:
                     is_typosquat = True
-                    has_brand_not_verified = True
+                    has_brand = True
+                    matched = matched or token
                 elif dist == 0 and candidate != reg_label:
-                    # Homoglyph substitution produced exact brand name
                     is_typosquat = True
-                    has_brand_not_verified = True
+                    has_brand = True
+                    matched = matched or token
 
-    return has_brand_not_verified, is_typosquat
+    return has_brand, is_typosquat, matched
 
 
 def extract_features_dict(raw_url: str) -> Dict[str, float]:
@@ -258,12 +482,20 @@ def extract_features_dict(raw_url: str) -> Dict[str, float]:
     reg_domain, subdomain, tld = extract_registered_domain(hostname)
     sub_labels = [s for s in subdomain.split(".") if s and s != "www"]
     has_ip = is_ip_hostname(hostname)
-    is_verified = (not has_ip) and (reg_domain in VERIFIED_SHOPPING_DOMAINS)
+    is_verified_shop = (not has_ip) and (reg_domain in VERIFIED_SHOPPING_DOMAINS)
+    is_verified_non_shop = (not has_ip) and (
+        reg_domain in VERIFIED_NON_SHOPPING_CATEGORIES
+        or hostname in VERIFIED_NON_SHOPPING_CATEGORIES
+    )
     is_shortener = (not has_ip) and (reg_domain in URL_SHORTENERS)
     is_high_risk_tld = (not has_ip) and (tld in HIGH_RISK_TLDS)
     is_trusted_non_shop_tld = (not has_ip) and (tld in TRUSTED_NON_SHOPPING_TLDS)
-    has_brand_not_verified, is_typosquat = _detect_brand_signals(
-        hostname, reg_domain, is_verified
+
+    has_shop_brand_unverified, is_shop_typo, _ = _detect_tokens_signals(
+        hostname, reg_domain, is_verified_shop, SHOPPING_BRAND_TOKENS
+    )
+    has_non_shop_brand_unverified, is_non_shop_typo, _ = _detect_tokens_signals(
+        hostname, reg_domain, is_verified_non_shop, NON_SHOPPING_BRAND_TOKENS
     )
 
     host_len = len(hostname)
@@ -271,8 +503,8 @@ def extract_features_dict(raw_url: str) -> Dict[str, float]:
     reg_label = reg_domain.split(".")[0] if "." in reg_domain else reg_domain
 
     lower_full = url_str.lower()
+    lower_path = path.lower()
     keyword_hits = sum(1 for kw in SUSPICIOUS_KEYWORDS if kw in lower_full)
-    # Count @ in netloc/full URL (excluding harmless mailto; only http/https)
     has_at = 1.0 if "@" in url_str.split("#")[0] else 0.0
     has_puny = 1.0 if "xn--" in hostname else 0.0
     has_unusual_port = 1.0 if (port is not None and port not in (80, 443)) else 0.0
@@ -286,6 +518,8 @@ def extract_features_dict(raw_url: str) -> Dict[str, float]:
     )
     double_slash_path = 1.0 if "//" in path else 0.0
     special_chars = sum(1 for c in url_str if c in "@?=&%_~;")
+    has_shopping_path = 1.0 if any(h in lower_path for h in SHOPPING_PATH_HINTS) else 0.0
+    has_generic_info_path = 1.0 if any(h in lower_path for h in GENERIC_INFO_PATH_HINTS) else 0.0
 
     return {
         "is_https": 1.0 if scheme == "https" else 0.0,
@@ -304,15 +538,20 @@ def extract_features_dict(raw_url: str) -> Dict[str, float]:
         "has_punycode": has_puny,
         "is_shortener": 1.0 if is_shortener else 0.0,
         "is_high_risk_tld": 1.0 if is_high_risk_tld else 0.0,
-        "is_verified_shopping_domain": 1.0 if is_verified else 0.0,
+        "is_verified_shopping_domain": 1.0 if is_verified_shop else 0.0,
         "is_trusted_non_shopping_tld": 1.0 if is_trusted_non_shop_tld else 0.0,
-        "has_brand_not_verified": 1.0 if has_brand_not_verified else 0.0,
-        "is_typosquat_brand": 1.0 if is_typosquat else 0.0,
+        "has_brand_not_verified": 1.0 if has_shop_brand_unverified else 0.0,
+        "is_typosquat_brand": 1.0 if is_shop_typo else 0.0,
         "hostname_entropy": round(shannon_entropy(reg_label), 6),
         "suspicious_keyword_count": float(keyword_hits),
         "has_unusual_port": has_unusual_port,
         "has_open_redirect_param": has_open_redirect,
         "double_slash_in_path": double_slash_path,
+        "is_verified_non_shopping_domain": 1.0 if is_verified_non_shop else 0.0,
+        "has_non_shopping_brand_not_verified": 1.0 if has_non_shop_brand_unverified else 0.0,
+        "is_typosquat_non_shopping_brand": 1.0 if is_non_shop_typo else 0.0,
+        "has_shopping_path_hint": has_shopping_path,
+        "has_generic_info_path_hint": has_generic_info_path,
     }
 
 

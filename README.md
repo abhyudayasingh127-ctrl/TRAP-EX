@@ -40,15 +40,13 @@ tests/
 
 ## Current Model Metrics (Held-Out Test Set)
 
-- **Model**: `Scikit-learn RandomForestClassifier` (`n_estimators=45`, `max_depth=10`, `min_samples_leaf=2`, `class_weight="balanced"`)
-- **Dataset**: 1,165 URLs across 526 unique registered domains (`genuine_shopping`: 270, `fake_shopping`: 371, `phishing`: 180, `normal`: 216, `suspicious`: 128)
+- **Model**: `Scikit-learn RandomForestClassifier` (`n_estimators=65`, `max_depth=14`, `min_samples_leaf=1`, `class_weight="balanced"`)
+- **Features**: 30 URL/domain/brand/path features (mirrored 1:1 between Python and TypeScript)
+- **Dataset**: 1,545 URLs across 6 classes (`genuine_shopping`: 369, `genuine_non_shopping`: 342, `fake_shopping`: 328, `phishing`: 180, `suspicious`: 128, `unknown`: 198)
 - **Split Strategy**: 5-fold `StratifiedGroupKFold` grouped by `registered_domain` (zero domain leakage between train/val/test)
-- **Held-Out Test Set (233 URLs / 105 unseen domains)**:
-  - Accuracy: **98.7%**
-  - Macro Precision: **97.9%**
-  - Macro Recall: **98.9%**
-  - Macro F1-Score: **98.4%**
-- **Parity**: `maxFeatureDiff = 0.000000`, `maxProbDiff = 0.000000` between Python `scikit-learn` and browser TypeScript inference.
+- **Validation Set (308 URLs)**: Accuracy **99.7%**, Macro F1 **99.6%**
+- **Held-Out Test Set (308 URLs)**: Accuracy **100.0%**, Macro Precision **100.0%**, Macro Recall **100.0%**, Macro F1 **100.0%**
+- **Decoupled Risk Engine**: Website category classification, security risk percentage (0–100%), and ML prediction confidence are calculated separately so legitimate non-shopping and ordinary unknown sites are not penalized simply for not being shopping sites.
 
 ## Security & Privacy Safeguards
 

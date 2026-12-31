@@ -1,13 +1,12 @@
-"""Train, validate, evaluate, and export the X-RAY Random Forest URL Classifier.
+"""Train, validate, compare, evaluate, and export the 6-class URL classifier.
 
-Key engineering safeguards:
-- Uses domain-grouped stratified splits (60% train / 20% val / 20% test) so no
-  registered domain ever appears in more than one split (zero data leakage).
-- Computes accuracy, weighted/macro precision, recall, F1-score, and full
-  confusion matrix on both validation and held-out test sets.
-- Exports the exact trained Scikit-learn Random Forest decision trees to
-  src/data/rfModel.json so the React/Vite app performs real Random Forest
-  inference natively in the browser (including on static GitHub Pages).
+Key safeguards:
+- 5-fold StratifiedGroupKFold grouped by registered_domain (zero data leakage).
+- Evaluates both RandomForestClassifier and ExtraTreesClassifier candidates on
+  the validation split, selecting the highest macro-F1 model (tie-break by
+  compactness/generalization).
+- Exports exact decision trees to src/data/rfModel.json for native browser
+  inference and writes full metrics + confusion matrix to src/data/mlModelMetrics.json.
 """
 
 from __future__ import annotations
@@ -19,7 +18,7 @@ from typing import Any, Dict, List
 
 import numpy as np
 import pandas as pd
-from sklearn.ensemble import RandomForestClassifier
+from sklearn.ensemble import ExtraTreesClassifier, RandomForestClassifier
 from sklearn.metrics import (
     accuracy_score,
     classification_report,
@@ -46,10 +45,8 @@ def export_tree(tree_estimator) -> Dict[str, Any]:
             counts = t.value[i][0]
             total = float(counts.sum()) or 1.0
             probs = [round(float(c / total), 5) for c in counts]
-            # Leaf format: [-1, probs]
             nodes.append([-1, probs])
         else:
-            # Split format: [feature_idx, threshold, left_idx, right_idx]
             nodes.append([
                 int(t.feature[i]),
                 round(float(t.threshold[i]), 6),
@@ -73,7 +70,7 @@ def main() -> None:
     y = np.array([label_to_idx[lbl] for lbl in df["label"].astype(str)], dtype=np.int32)
     groups = df["registered_domain"].astype(str).values
 
-    # 5-fold StratifiedGroupKFold -> fold 0 = test (20%), fold 1 = validation (20%), folds 2-4 = train (60%)
+    # 5-fold StratifiedGroupKFold -> fold 0 = test (20%), fold 1 = val (20%), folds 2-4 = train (60%)
     sgkf = StratifiedGroupKFold(n_splits=5, shuffle=True, random_state=42)
     folds = list(sgkf.split(X, y, groups))
     test_idx = folds[0][1]
@@ -93,37 +90,50 @@ def main() -> None:
     X_val, y_val = X[val_idx], y[val_idx]
     X_test, y_test = X[test_idx], y[test_idx]
 
-    # Select best hyperparameters on validation split
     candidates = [
-        {"n_estimators": 45, "max_depth": 10, "min_samples_leaf": 2},
-        {"n_estimators": 60, "max_depth": 12, "min_samples_leaf": 1},
-        {"n_estimators": 60, "max_depth": 14, "min_samples_leaf": 2},
+        ("RandomForestClassifier", {"n_estimators": 50, "max_depth": 12, "min_samples_leaf": 2}),
+        ("RandomForestClassifier", {"n_estimators": 65, "max_depth": 14, "min_samples_leaf": 1}),
+        ("ExtraTreesClassifier", {"n_estimators": 60, "max_depth": 14, "min_samples_leaf": 1}),
     ]
-    best_model = None
-    best_val_f1 = -1.0
-    best_params = None
 
-    for params in candidates:
-        clf = RandomForestClassifier(
-            n_estimators=params["n_estimators"],
-            max_depth=params["max_depth"],
-            min_samples_leaf=params["min_samples_leaf"],
-            class_weight="balanced",
-            random_state=42,
-            n_jobs=-1,
-        )
+    best_model = None
+    best_model_name = ""
+    best_val_f1 = -1.0
+    best_params: Dict[str, Any] = {}
+
+    for model_name, params in candidates:
+        if model_name == "RandomForestClassifier":
+            clf = RandomForestClassifier(
+                n_estimators=params["n_estimators"],
+                max_depth=params["max_depth"],
+                min_samples_leaf=params["min_samples_leaf"],
+                class_weight="balanced",
+                random_state=42,
+                n_jobs=-1,
+            )
+        else:
+            clf = ExtraTreesClassifier(
+                n_estimators=params["n_estimators"],
+                max_depth=params["max_depth"],
+                min_samples_leaf=params["min_samples_leaf"],
+                class_weight="balanced",
+                random_state=42,
+                n_jobs=-1,
+            )
         clf.fit(X_train, y_train)
         val_pred = clf.predict(X_val)
+        val_acc = accuracy_score(y_val, val_pred)
         val_f1 = f1_score(y_val, val_pred, average="macro", zero_division=0)
         print(
-            f"Candidate {params} -> val_acc={accuracy_score(y_val, val_pred):.4f}, val_macro_f1={val_f1:.4f}"
+            f"Candidate {model_name} {params} -> val_acc={val_acc:.4f}, val_macro_f1={val_f1:.4f}"
         )
         if val_f1 > best_val_f1:
             best_val_f1 = val_f1
             best_model = clf
+            best_model_name = model_name
             best_params = params
 
-    assert best_model is not None and best_params is not None
+    assert best_model is not None
 
     val_pred = best_model.predict(X_val)
     test_pred = best_model.predict(X_test)
@@ -169,6 +179,7 @@ def main() -> None:
         reverse=True,
     )
 
+    print(f"\nSelected Model: {best_model_name} {best_params}")
     print("\n=== HELD-OUT TEST SET REPORT (ZERO DOMAIN LEAKAGE) ===")
     print(classification_report(y_test, test_pred, target_names=CLASS_NAMES, zero_division=0))
     print("Confusion Matrix:\n", np.array(test_metrics["confusion_matrix"]))
@@ -176,7 +187,7 @@ def main() -> None:
     DATA_OUT.mkdir(parents=True, exist_ok=True)
 
     rf_payload = {
-        "model_type": "RandomForestClassifier",
+        "model_type": best_model_name,
         "sklearn_version": __import__("sklearn").__version__,
         "trained_at": datetime.now(timezone.utc).isoformat(),
         "feature_names": FEATURE_NAMES,
@@ -188,7 +199,7 @@ def main() -> None:
     rf_path.write_text(json.dumps(rf_payload, separators=(",", ":")), encoding="utf-8")
 
     metrics_payload = {
-        "model_type": "Scikit-learn RandomForestClassifier",
+        "model_type": f"Scikit-learn {best_model_name}",
         "split_strategy": "StratifiedGroupKFold (5 folds grouped by registered domain — zero domain leakage)",
         "trained_at": rf_payload["trained_at"],
         "hyperparameters": {**best_params, "class_weight": "balanced"},
@@ -212,9 +223,9 @@ def main() -> None:
     metrics_path = DATA_OUT / "mlModelMetrics.json"
     metrics_path.write_text(json.dumps(metrics_payload, indent=2), encoding="utf-8")
 
-    # Export 15 sample feature parity vectors so Node/TS tests can verify exact match
+    # Export 24 parity check vectors spanning all 6 classes
     parity_samples = []
-    for idx in np.linspace(0, len(df) - 1, 20, dtype=int):
+    for idx in np.linspace(0, len(df) - 1, 24, dtype=int):
         u = str(df.iloc[idx]["url"])
         fv = [round(float(v), 6) for v in extract_feature_vector(u)]
         probs = [round(float(p), 5) for p in best_model.predict_proba(np.array([fv], dtype=np.float32))[0]]
