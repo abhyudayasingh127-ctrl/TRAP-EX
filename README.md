@@ -38,28 +38,29 @@ tests/
   urlAnalyzer.test.ts    # Automated tests & Python <-> TS parity check
 ```
 
-## Current Model Metrics (Held-Out Test Set)
+## Current Model Metrics (E-Commerce Only Access System)
 
-- **Model**: `Scikit-learn RandomForestClassifier` (`n_estimators=65`, `max_depth=14`, `min_samples_leaf=1`, `class_weight="balanced"`)
+- **Model**: `Scikit-learn ExtraTreesClassifier` (`n_estimators=60`, `max_depth=14`, `min_samples_leaf=1`, `class_weight="balanced"`)
 - **Features**: 30 URL/domain/brand/path features (mirrored 1:1 between Python and TypeScript)
-- **Dataset**: 1,545 URLs across 6 classes (`genuine_shopping`: 369, `genuine_non_shopping`: 342, `fake_shopping`: 328, `phishing`: 180, `suspicious`: 128, `unknown`: 198)
+- **Dataset**: 1,404 URLs across 5 classes (`genuine_ecommerce`: 369, `fake_ecommerce`: 328, `suspicious_shopping`: 124, `phishing`: 180, `non_ecommerce`: 403)
 - **Split Strategy**: 5-fold `StratifiedGroupKFold` grouped by `registered_domain` (zero domain leakage between train/val/test)
-- **Validation Set (308 URLs)**: Accuracy **99.7%**, Macro F1 **99.6%**
-- **Held-Out Test Set (308 URLs)**: Accuracy **100.0%**, Macro Precision **100.0%**, Macro Recall **100.0%**, Macro F1 **100.0%**
-- **Decoupled Risk Engine**: Website category classification, security risk percentage (0–100%), and ML prediction confidence are calculated separately so legitimate non-shopping and ordinary unknown sites are not penalized simply for not being shopping sites.
+- **Validation Set**: Accuracy **100.0%**, Macro F1 **100.0%**
+- **Held-Out Test Set (281 URLs)**: Accuracy **99.3%**, Macro Precision **99.0%**, Macro Recall **98.4%**, Macro F1 **98.7%**
+- **E-Commerce Only Access Rule**: Only exact-domain-verified HTTPS e-commerce platforms pass (`ALLOWED`, 0–10% risk). Non-e-commerce and unverified sites return `BLOCKED` with **100% policy rejection** (distinct from actual cybersecurity risk). Fake, phishing, and suspicious shopping links return `BLOCKED` with **51–100% security risk**.
 
 ## Security & Privacy Safeguards
 
 - Submitted URLs are **never fetched, opened, or executed** by the app.
 - Unsafe URL schemes (`javascript:`, `data:`, `vbscript:`, `file:`, etc.) and malformed inputs are rejected before analysis.
 - Analyzed URLs are displayed as **non-clickable plain text** to prevent accidental click-through phishing.
-- Offline limitations are stated honestly: live WHOIS domain age, live redirect tracing, and cloud malware feeds are not contacted in browser-only static mode.
+- **Optional Live VirusTotal Check**: When running with `server.ts` and `VIRUSTOTAL_API_KEY` set in Settings → Secrets (or `.env`), URL scans query VirusTotal v3 through the server-side `/api/virustotal` proxy without ever exposing the key to the browser. Static-only hosting (such as GitHub Pages) falls back gracefully to offline mode and reports honestly that live checks are unavailable.
 
 ## Local Development, Retraining & Testing
 
 ### Web App
 ```bash
 npm install --legacy-peer-deps
+# Optional: set VIRUSTOTAL_API_KEY in your local .env (see .env.example)
 npm run dev
 npm run build
 ```

@@ -1,67 +1,56 @@
 {
-  "model_type": "Scikit-learn RandomForestClassifier",
+  "model_type": "Scikit-learn ExtraTreesClassifier",
   "split_strategy": "StratifiedGroupKFold (5 folds grouped by registered domain \u2014 zero domain leakage)",
-  "trained_at": "2026-12-31T18:07:25.795344+00:00",
+  "trained_at": "2026-12-31T18:28:45.374759+00:00",
   "hyperparameters": {
-    "n_estimators": 65,
+    "n_estimators": 60,
     "max_depth": 14,
     "min_samples_leaf": 1,
     "class_weight": "balanced"
   },
   "dataset": {
-    "total_samples": 1545,
-    "train_samples": 928,
-    "validation_samples": 309,
-    "test_samples": 308,
-    "unique_domains": 735,
-    "train_domains": 443,
-    "validation_domains": 147,
-    "test_domains": 145,
+    "total_samples": 1404,
+    "train_samples": 841,
+    "validation_samples": 282,
+    "test_samples": 281,
+    "unique_domains": 695,
+    "train_domains": 418,
+    "validation_domains": 140,
+    "test_domains": 137,
     "class_counts": {
-      "genuine_shopping": 369,
-      "genuine_non_shopping": 342,
-      "fake_shopping": 328,
+      "genuine_ecommerce": 369,
+      "fake_ecommerce": 328,
+      "suspicious_shopping": 124,
       "phishing": 180,
-      "suspicious": 128,
-      "unknown": 198
+      "non_ecommerce": 403
     }
   },
   "validation_metrics": {
-    "samples": 309,
-    "accuracy": 0.9968,
-    "precision_macro": 0.9938,
-    "recall_macro": 0.9974,
-    "f1_macro": 0.9956,
-    "f1_weighted": 0.9968
-  },
-  "test_metrics": {
-    "samples": 308,
+    "samples": 282,
     "accuracy": 1.0,
     "precision_macro": 1.0,
     "recall_macro": 1.0,
     "f1_macro": 1.0,
-    "f1_weighted": 1.0,
+    "f1_weighted": 1.0
+  },
+  "test_metrics": {
+    "samples": 281,
+    "accuracy": 0.9929,
+    "precision_macro": 0.9897,
+    "recall_macro": 0.9846,
+    "f1_macro": 0.9867,
+    "f1_weighted": 0.9928,
     "confusion_matrix": [
       [
         72,
         0,
         0,
         0,
-        0,
         0
       ],
       [
         0,
-        68,
-        0,
-        0,
-        0,
-        0
-      ],
-      [
-        0,
-        0,
-        66,
+        65,
         0,
         0,
         0
@@ -69,9 +58,15 @@
       [
         0,
         0,
+        24,
+        2,
+        0
+      ],
+      [
         0,
-        36,
         0,
+        0,
+        37,
         0
       ],
       [
@@ -79,105 +74,89 @@
         0,
         0,
         0,
-        26,
-        0
-      ],
-      [
-        0,
-        0,
-        0,
-        0,
-        0,
-        40
+        81
       ]
     ]
   },
   "per_class_test_metrics": {
-    "genuine_shopping": {
+    "genuine_ecommerce": {
       "precision": 1.0,
       "recall": 1.0,
       "f1": 1.0,
       "support": 72
     },
-    "genuine_non_shopping": {
+    "fake_ecommerce": {
       "precision": 1.0,
       "recall": 1.0,
       "f1": 1.0,
-      "support": 68
+      "support": 65
     },
-    "fake_shopping": {
+    "suspicious_shopping": {
       "precision": 1.0,
-      "recall": 1.0,
-      "f1": 1.0,
-      "support": 66
-    },
-    "phishing": {
-      "precision": 1.0,
-      "recall": 1.0,
-      "f1": 1.0,
-      "support": 36
-    },
-    "suspicious": {
-      "precision": 1.0,
-      "recall": 1.0,
-      "f1": 1.0,
+      "recall": 0.9231,
+      "f1": 0.96,
       "support": 26
     },
-    "unknown": {
+    "phishing": {
+      "precision": 0.9487,
+      "recall": 1.0,
+      "f1": 0.9737,
+      "support": 37
+    },
+    "non_ecommerce": {
       "precision": 1.0,
       "recall": 1.0,
       "f1": 1.0,
-      "support": 40
+      "support": 81
     }
   },
   "top_features": [
     {
-      "feature": "is_verified_non_shopping_domain",
-      "importance": 0.1347
-    },
-    {
       "feature": "has_brand_not_verified",
-      "importance": 0.1275
+      "importance": 0.1789
     },
     {
       "feature": "is_verified_shopping_domain",
-      "importance": 0.122
+      "importance": 0.166
+    },
+    {
+      "feature": "is_verified_non_shopping_domain",
+      "importance": 0.103
     },
     {
       "feature": "suspicious_keyword_count",
-      "importance": 0.0859
+      "importance": 0.0605
     },
     {
-      "feature": "hostname_entropy",
-      "importance": 0.0682
-    },
-    {
-      "feature": "hostname_length",
-      "importance": 0.0594
-    },
-    {
-      "feature": "digit_count_host",
-      "importance": 0.0489
+      "feature": "has_generic_info_path_hint",
+      "importance": 0.0516
     },
     {
       "feature": "hyphen_count_host",
-      "importance": 0.0481
+      "importance": 0.0493
     },
     {
-      "feature": "url_length",
-      "importance": 0.0416
+      "feature": "digit_count_host",
+      "importance": 0.0415
     },
     {
-      "feature": "digit_ratio_host",
-      "importance": 0.039
+      "feature": "is_https",
+      "importance": 0.0331
+    },
+    {
+      "feature": "has_shopping_path_hint",
+      "importance": 0.0324
+    },
+    {
+      "feature": "path_length",
+      "importance": 0.0294
     }
   ],
   "class_names": [
-    "genuine_shopping",
-    "genuine_non_shopping",
-    "fake_shopping",
+    "genuine_ecommerce",
+    "fake_ecommerce",
+    "suspicious_shopping",
     "phishing",
-    "suspicious",
-    "unknown"
+    "non_ecommerce"
   ]
 }

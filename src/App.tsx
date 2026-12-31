@@ -11,8 +11,9 @@ import { PWAInstallButton, PWAInstallBanner } from './PWAInstallButton';
 import { OfflineIndicator } from './OfflineIndicator';
 import { AppLanguage, TRANSLATIONS } from './i18n';
 import { FeedbackLanguageSection } from './FeedbackLanguageSection';
-import { analyzeUrl, UrlAnalysisResult } from './urlAnalyzer';
+import { analyzeUrl, applyVirusTotalToResult, UrlAnalysisResult } from './urlAnalyzer';
 import { UrlResultDashboard, buildUrlReportText } from './UrlResultDashboard';
+import { checkVirusTotal } from './virusTotal';
 
 // ============================================================================
 // 1. TYPES & MODULAR RULE-BASED DETECTION ENGINE
@@ -685,6 +686,7 @@ export default function App() {
   const scannerRef = useRef<HTMLElement | null>(null);
   const resultRef = useRef<HTMLDivElement | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+  const activeUrlScanIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', darkMode);
@@ -755,18 +757,36 @@ export default function App() {
       }
       setUrlError('');
       setScanResult(null);
-      setUrlResult(analysis.result);
+      const initialChecking = applyVirusTotalToResult(analysis.result, {
+        configured: true,
+        status: 'checking',
+        message: 'Checking live VirusTotal vendor reputation…',
+      });
+      const currentScanId = initialChecking.id;
+      activeUrlScanIdRef.current = currentScanId;
+      setUrlResult(initialChecking);
       setUrlHistory((prev) =>
-        [analysis.result, ...prev.filter((h) => h.normalizedUrl !== analysis.result.normalizedUrl)].slice(0, 15)
+        [initialChecking, ...prev.filter((h) => h.normalizedUrl !== initialChecking.normalizedUrl)].slice(0, 15)
       );
       setTimeout(() => {
         if (resultRef.current) {
           resultRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
         }
       }, 60);
+
+      void checkVirusTotal(initialChecking.normalizedUrl).then((vt) => {
+        const merged = applyVirusTotalToResult(analysis.result, vt);
+        if (activeUrlScanIdRef.current === currentScanId) {
+          setUrlResult(merged);
+        }
+        setUrlHistory((prev) =>
+          prev.map((item) => (item.id === currentScanId ? merged : item))
+        );
+      });
       return;
     }
 
+    activeUrlScanIdRef.current = null;
     setUrlError('');
     setUrlResult(null);
     const result = runXRayScan(textToScan, modeToUse);
@@ -1435,9 +1455,20 @@ export default function App() {
                         <div className="flex items-center justify-between gap-2 mb-1.5 tabular-nums">
                           <span
                             className="text-[10px] font-bold px-2 py-0.5 rounded-full text-white whitespace-nowrap"
-                            style={{ backgroundColor: entry.item.riskColor }}
+                            style={{
+                              backgroundColor:
+                                entry.item.accessDecision === 'ALLOWED'
+                                  ? '#16A34A'
+                                  : entry.item.blockReason === 'security_threat'
+                                    ? '#DC2626'
+                                    : '#E99A22',
+                            }}
                           >
-                            {entry.item.riskLevel} · {entry.item.riskPercentage}%
+                            {entry.item.accessDecision === 'ALLOWED'
+                              ? `ALLOWED · ${entry.item.riskPercentage}%`
+                              : entry.item.blockReason === 'security_threat'
+                                ? `BLOCKED · ${entry.item.riskPercentage}%`
+                                : 'POLICY BLOCKED · 100%'}
                           </span>
                           <span className="text-[10px] text-slate-400">
                             {new Date(entry.item.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}

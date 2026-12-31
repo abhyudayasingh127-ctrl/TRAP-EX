@@ -1,15 +1,14 @@
-"""Builds a realistic, balanced, domain-grouped 6-class URL dataset.
+"""Builds a realistic, balanced, domain-grouped 5-class E-Commerce Only dataset.
 
 Classes:
-  0 - genuine_shopping      (Amazon, Flipkart, Myntra, Meesho, Ajio, Nykaa, Snapdeal, etc.)
-  1 - genuine_non_shopping  (Google, YouTube, Instagram, Facebook, Edu, Gov, News, Entertainment, Banking)
-  2 - fake_shopping         (impersonation, typosquats, brand-in-subdomain clones)
-  3 - phishing              (raw IP, @ obfuscation, punycode, fake bank/KYC/social phishing)
-  4 - suspicious            (random high-entropy shady TLDs, shorteners with lures, crack/casino/airdrop)
-  5 - unknown               (ordinary clean websites, personal portfolios, small businesses, blogs)
+  0 - genuine_ecommerce    (Verified genuine e-commerce: Amazon, Flipkart, Myntra, Meesho, Ajio, Nykaa, Snapdeal, Tata CLiQ, etc.)
+  1 - fake_ecommerce       (Fake/impersonated e-commerce: amazon-free-gift.xyz, amaz0n, flipkart.com.evil.xyz)
+  2 - suspicious_shopping  (Unverified/suspicious shopping links: shorteners with deal lures, random shady shop TLDs, HTTP-only bargain demos)
+  3 - phishing             (Raw IP, @ obfuscation, punycode, fake bank/KYC/social/credential phishing)
+  4 - non_ecommerce        (Google, YouTube, Instagram, Facebook, Educational, Government, News, Entertainment, Banking, Personal/Unknown)
 
-Every row includes its registered_domain so train/val/test splits can group by
-domain and guarantee ZERO data leakage across splits.
+Every row includes its registered_domain so train/val/test splits group by domain
+and guarantee ZERO data leakage across splits.
 """
 
 from __future__ import annotations
@@ -29,7 +28,7 @@ def build_rows() -> List[Tuple[str, str, str]]:
     rows: List[Tuple[str, str, str]] = []
 
     # ------------------------------------------------------------------
-    # 1. GENUINE SHOPPING URLS
+    # 1. GENUINE E-COMMERCE URLS (exact verified allowlist domains)
     # ------------------------------------------------------------------
     genuine_shopping_domains = sorted(VERIFIED_SHOPPING_DOMAINS)
     genuine_shopping_paths = [
@@ -47,56 +46,10 @@ def build_rows() -> List[Tuple[str, str, str]]:
             sub = rng.choice(["www.", "", "www.", "shop."])
             if p.startswith("/ap/") and "amazon" not in dom:
                 p = "/account/login?ref=header"
-            rows.append((f"https://{sub}{dom}{p}", "genuine_shopping", dom))
+            rows.append((f"https://{sub}{dom}{p}", "genuine_ecommerce", dom))
 
     # ------------------------------------------------------------------
-    # 2. GENUINE NON-SHOPPING URLS (Search, Tech, Social, Entertainment, Edu, Gov, News, Banking)
-    # ------------------------------------------------------------------
-    non_shop_paths_by_cat = {
-        "Search & Tech Website": [
-            "/", "/search?q=python+tutorials", "/docs/getting-started",
-            "/explore", "/about", "/blog/release-notes", "/status",
-            "/developers/api", "/pricing", "/contact",
-        ],
-        "Social Media Website": [
-            "/", "/explore", "/reel/C9xLmPq123", "/profile/creator",
-            "/about", "/help", "/posts/update-2026", "/groups/tech",
-        ],
-        "Entertainment Website": [
-            "/", "/watch?v=dQw4w9WgXcQ", "/shows/popular", "/music/playlist",
-            "/movies/top-rated", "/sports/live-score", "/browse", "/about",
-        ],
-        "Educational Website": [
-            "/", "/research/papers", "/courses/machine-learning",
-            "/wiki/Computer_science", "/docs/syllabus", "/tutorials/basics",
-            "/articles/cybersecurity-guide", "/about", "/admissions",
-        ],
-        "Government Website": [
-            "/", "/services/citizen-portal", "/schemes/overview",
-            "/documents/guidelines", "/notices/2026", "/about", "/contact",
-        ],
-        "News Website": [
-            "/", "/news/technology/2026", "/world/headlines",
-            "/business/markets", "/india/national", "/articles/analysis",
-            "/opinion/editorial", "/about",
-        ],
-        "Banking & Finance Website": [
-            "/", "/personal-banking", "/loans/home-loan",
-            "/cards/credit-cards", "/help/customer-care", "/about",
-            "/investments/mutual-funds", "/security/tips",
-        ],
-    }
-    for dom, cat in sorted(VERIFIED_NON_SHOPPING_CATEGORIES.items()):
-        paths = non_shop_paths_by_cat[cat]
-        for p in rng.sample(paths, 2):
-            sub = rng.choice(["www.", ""])
-            if "." in dom and dom.count(".") >= 2 and not dom.endswith((".co.in", ".co.uk", ".ac.in", ".gov.in", ".org.in", ".nic.in", ".ac.uk", ".gov.uk", ".edu.au", ".gov.au")):
-                sub = ""
-            reg_dom = dom.split(".", 1)[1] if dom.endswith("indiatimes.com") and dom != "indiatimes.com" else dom
-            rows.append((f"https://{sub}{dom}{p}", "genuine_non_shopping", reg_dom))
-
-    # ------------------------------------------------------------------
-    # 3. FAKE SHOPPING / IMPERSONATION URLS
+    # 2. FAKE E-COMMERCE URLS (brand impersonation & typosquats)
     # ------------------------------------------------------------------
     fake_brands = [
         "amazon", "flipkart", "myntra", "meesho", "ajio", "nykaa", "tatacliq",
@@ -150,9 +103,9 @@ def build_rows() -> List[Tuple[str, str, str]]:
         seen_fake_domains.add(dom)
         scheme = rng.choice(["https", "https", "http"])
         sub = rng.choice(["", "www.", "deals.", "claim.offer."])
-        rows.append((f"{scheme}://{sub}{dom}{rng.choice(fake_paths)}", "fake_shopping", dom))
+        rows.append((f"{scheme}://{sub}{dom}{rng.choice(fake_paths)}", "fake_ecommerce", dom))
         if rng.random() < 0.5:
-            rows.append((f"{scheme}://{dom}{rng.choice(fake_paths)}", "fake_shopping", dom))
+            rows.append((f"{scheme}://{dom}{rng.choice(fake_paths)}", "fake_ecommerce", dom))
 
     for b, typos in typo_map.items():
         for t in typos:
@@ -162,8 +115,8 @@ def build_rows() -> List[Tuple[str, str, str]]:
                 continue
             seen_fake_domains.add(dom)
             scheme = rng.choice(["https", "http"])
-            rows.append((f"{scheme}://www.{dom}{rng.choice(fake_paths)}", "fake_shopping", dom))
-            rows.append((f"{scheme}://{dom}{rng.choice(fake_paths)}", "fake_shopping", dom))
+            rows.append((f"{scheme}://www.{dom}{rng.choice(fake_paths)}", "fake_ecommerce", dom))
+            rows.append((f"{scheme}://{dom}{rng.choice(fake_paths)}", "fake_ecommerce", dom))
 
     attacker_bases = [
         "secure-dealhub.xyz", "claim-portal99.top", "fast-checkout24.click",
@@ -175,11 +128,59 @@ def build_rows() -> List[Tuple[str, str, str]]:
     ]
     for base in attacker_bases:
         b = rng.choice(fake_brands)
-        rows.append((f"https://{b}.com.{base}{rng.choice(fake_paths)}", "fake_shopping", base))
-        rows.append((f"http://{b}-in.official.{base}/login?verify=order", "fake_shopping", base))
+        rows.append((f"https://{b}.com.{base}{rng.choice(fake_paths)}", "fake_ecommerce", base))
+        rows.append((f"http://{b}-in.official.{base}/login?verify=order", "fake_ecommerce", base))
 
     # ------------------------------------------------------------------
-    # 4. PHISHING URLS (bank, KYC, social, Google/YouTube/Instagram impersonation, IP, @, punycode)
+    # 3. SUSPICIOUS SHOPPING WEBSITES (unverified shady stores, random TLDs, shortener deal lures)
+    # ------------------------------------------------------------------
+    suspicious_shop_domains = [
+        "x9k2m7q4p8.xyz", "z4q8w2n6v1.top", "b7r3t9j5c2.click",
+        "p8m4k1x6f9.buzz", "q2w8e4r6t9.gq", "m3n7b5v1c8.tk",
+        "k9j5h3g1f7.ml", "d4s8a2p6o9.cf", "fast-cash-now-99.xyz",
+        "win-instant-bonus-77.top", "get-rich-today-24.click",
+        "mystery-box-drop-11.buzz", "daily-lucky-spin-88.work",
+        "mega-discount-99-store.xyz", "flash-deal-hub-2026.top",
+        "super-cheap-gadgets-7.click", "99rupee-loot-mart.buzz",
+        "wholesale-clearance-44.work", "instant-coupon-zone-8.sbs",
+        "unverified-outlet-93.net", "temp-shop-44821.info",
+        "promo-redirect-8812.online", "claim-points-now-55.site",
+        "cheap-keys-digital-9.xyz", "factory-direct-99.top",
+        "best-deals-today-77.click", "jackpot-sale-store-2.buzz",
+        "old-http-shop-demo.com", "local-deals-unsecured.net",
+        "bargain-outlet-334.info", "direct-apk-mirror-12.com",
+        "r8t4y2u9i1.xyz", "w5e9r3t7y2.top", "c6v2b8n4m1.click",
+        "j3k7l1p5o9.buzz", "f9g3h7j2k6.work", "v1b5n9m3q7.sbs",
+        "a7s3d9f1g5.icu", "u2i6o8p4l1.online", "e8r4t2y6u3.site",
+        "buy-iphone-999-offer.xyz", "free-gift-box-shop.top",
+        "spin-win-discount-26.click", "loot-deals-hub-99.buzz",
+        "cashback-bazaar-2026.work", "vip-sale-outlet-11.sbs",
+        "mega-sale-zone-88.icu", "flash-clearance-store.online",
+        "unclaimed-order-refund.xyz", "electronics-90off-sale.top",
+    ]
+    suspicious_paths = [
+        "/offer/free-access", "/promo/lucky-spin", "/claim?id=88374619",
+        "/redirect?url=http://other.xyz/go", "/checkout?upi=promo",
+        "/mega-sale/99", "/deals/clearance", "/go/123456",
+        "/bonus?ref=99182", "/shop/flash-deal",
+    ]
+    for dom in suspicious_shop_domains:
+        scheme = rng.choice(["http", "https", "http"])
+        sub = rng.choice(["", "app.", "go.track.", "deals.promo."])
+        rows.append((f"{scheme}://{sub}{dom}{rng.choice(suspicious_paths)}", "suspicious_shopping", dom))
+        rows.append((f"{scheme}://{dom}{rng.choice(suspicious_paths)}", "suspicious_shopping", dom))
+
+    shorteners = [
+        "bit.ly", "tinyurl.com", "t.co", "rb.gy", "is.gd", "cutt.ly",
+        "shorturl.at", "ow.ly", "tiny.cc", "rebrand.ly", "s.id", "v.gd",
+    ]
+    for sh in shorteners:
+        rows.append((f"https://{sh}/free-gift-claim-{rng.randint(10,99)}", "suspicious_shopping", sh))
+        rows.append((f"http://{sh}/win-prize-{rng.randint(100,999)}", "suspicious_shopping", sh))
+        rows.append((f"https://{sh}/kyc-verify-now-{rng.randint(10,99)}", "phishing", sh))
+
+    # ------------------------------------------------------------------
+    # 4. PHISHING WEBSITES (bank, KYC, social, Google/YouTube/Instagram, IP, @, punycode)
     # ------------------------------------------------------------------
     phishing_domains = [
         "sbi-kyc-update-alert.xyz", "hdfcbank-netbanking-verify.top",
@@ -220,7 +221,6 @@ def build_rows() -> List[Tuple[str, str, str]]:
         rows.append((f"{scheme}://{sub}{dom}{rng.choice(phish_paths)}", "phishing", dom))
         rows.append((f"{scheme}://{dom}{rng.choice(phish_paths)}", "phishing", dom))
 
-    # Raw IP phishing URLs
     ip_hosts = [
         "192.168.45.12", "185.220.101.45", "103.24.77.19", "45.142.212.61",
         "91.199.212.52", "172.16.8.14", "10.0.14.99", "203.0.113.7",
@@ -232,7 +232,6 @@ def build_rows() -> List[Tuple[str, str, str]]:
         rows.append((f"http://{ip}{port}/login/verify-bank", "phishing", ip))
         rows.append((f"http://{ip}{port}/secure/kyc/update?otp=1", "phishing", ip))
 
-    # Punycode domains with varied paths
     punycode_domains = [
         "xn--amazn-oqa.xyz", "xn--flpkrt-9va.top", "xn--pypl-4na.com",
         "xn--appl-7pa.click", "xn--sbi-kyc-8wa.buzz", "xn--myntr-0qa.xyz",
@@ -244,7 +243,6 @@ def build_rows() -> List[Tuple[str, str, str]]:
         rows.append((f"https://{dom}{rng.choice(punycode_paths)}", "phishing", dom))
         rows.append((f"http://www.{dom}{rng.choice(punycode_paths)}", "phishing", dom))
 
-    # @ obfuscated phishing URLs
     at_bases = [
         "cred-steal-01.xyz", "drop-zone-02.top", "auth-trap-03.click",
         "phish-gate-04.buzz", "log-harvest-05.net", "evil-redirect-06.com",
@@ -258,59 +256,27 @@ def build_rows() -> List[Tuple[str, str, str]]:
         rows.append((f"http://{b}:443@{base}{rng.choice(at_paths)}", "phishing", base))
 
     # ------------------------------------------------------------------
-    # 5. SUSPICIOUS NON-BRAND WEBSITES
+    # 5. NON-E-COMMERCE WEBSITES (verified non-shopping + ordinary personal/unknown sites)
     # ------------------------------------------------------------------
-    suspicious_domains = [
-        "x9k2m7q4p8.xyz", "z4q8w2n6v1.top", "b7r3t9j5c2.click",
-        "p8m4k1x6f9.buzz", "q2w8e4r6t9.gq", "m3n7b5v1c8.tk",
-        "k9j5h3g1f7.ml", "d4s8a2p6o9.cf", "fast-cash-now-99.xyz",
-        "win-instant-bonus-77.top", "get-rich-today-24.click",
-        "mystery-box-drop-11.buzz", "daily-lucky-spin-88.work",
-        "download-crack-app-99.sbs", "free-movies-hd-2026.icu",
-        "crypto-double-profit.xyz", "airdrop-claim-fast-26.top",
-        "adult-video-unlock-7.click", "survey-reward-cash-5.buzz",
-        "quick-loan-no-docs.loan", "miracle-weight-loss-2.rest",
-        "unverified-hosting-93.net", "temp-portal-44821.info",
-        "promo-redirect-8812.online", "claim-points-now-55.site",
-        "file-download-mirror-9.zip", "app-mod-apk-free-77.xyz",
-        "streaming-proxy-221.top", "click-reward-panel-3.click",
-        "unknown-server-4092.com", "bulk-sms-gateway-77.net",
-        "r8t4y2u9i1.xyz", "w5e9r3t7y2.top", "c6v2b8n4m1.click",
-        "j3k7l1p5o9.buzz", "f9g3h7j2k6.work", "v1b5n9m3q7.sbs",
-        "a7s3d9f1g5.icu", "u2i6o8p4l1.online", "e8r4t2y6u3.site",
-        "cheap-keys-digital-9.xyz", "vpn-free-unlimited-88.top",
-        "proxy-tunnel-fast-77.click", "game-hacks-generator.buzz",
-        "free-followers-boost-9.work", "dating-chat-alert-22.cam",
-        "casino-jackpot-spin-88.xyz", "bet-bonus-claim-100.top",
-        "old-http-shop-demo.com", "local-deals-unsecured.net",
-        "bargain-outlet-334.info", "direct-apk-mirror-12.com",
-    ]
-    suspicious_paths = [
-        "/bonus?ref=99182", "/redirect?url=http://other.xyz/go",
-        "/download/installer.apk", "/promo/lucky-spin",
-        "/claim?id=88374619", "/offer/free-access",
-        "/entry?next=https%3A%2F%2Fpromo.top", "/go/123456",
-        "/", "/index.php?cmd=view&ref=8821",
-    ]
-    for dom in suspicious_domains:
-        scheme = rng.choice(["http", "https", "http"])
-        sub = rng.choice(["", "app.", "go.track.", "cdn.promo."])
-        rows.append((f"{scheme}://{sub}{dom}{rng.choice(suspicious_paths)}", "suspicious", dom))
-        rows.append((f"{scheme}://{dom}{rng.choice(suspicious_paths)}", "suspicious", dom))
+    non_shop_paths_by_cat = {
+        "Search & Tech Website": ["/", "/search?q=python", "/docs/intro", "/explore", "/about", "/blog/release"],
+        "Social Media Website": ["/", "/explore", "/reel/C9xLmPq123", "/profile/creator", "/about", "/help"],
+        "Entertainment Website": ["/", "/watch?v=abc123", "/shows/popular", "/music/playlist", "/movies/top", "/about"],
+        "Educational Website": ["/", "/research/papers", "/courses/ml", "/wiki/Security", "/docs/syllabus", "/about"],
+        "Government Website": ["/", "/services/citizen-portal", "/schemes/overview", "/notices/2026", "/about"],
+        "News Website": ["/", "/news/technology/2026", "/world/headlines", "/business/markets", "/about"],
+        "Banking & Finance Website": ["/", "/personal-banking", "/loans/home-loan", "/help/customer-care", "/about"],
+    }
+    for dom, cat in sorted(VERIFIED_NON_SHOPPING_CATEGORIES.items()):
+        paths = non_shop_paths_by_cat[cat]
+        for p in rng.sample(paths, 2):
+            sub = rng.choice(["www.", ""])
+            if "." in dom and dom.count(".") >= 2 and not dom.endswith((".co.in", ".co.uk", ".ac.in", ".gov.in", ".org.in", ".nic.in", ".ac.uk", ".gov.uk", ".edu.au", ".gov.au")):
+                sub = ""
+            reg_dom = dom.split(".", 1)[1] if dom.endswith("indiatimes.com") and dom != "indiatimes.com" else dom
+            rows.append((f"https://{sub}{dom}{p}", "non_ecommerce", reg_dom))
 
-    shorteners = [
-        "bit.ly", "tinyurl.com", "t.co", "rb.gy", "is.gd", "cutt.ly",
-        "shorturl.at", "ow.ly", "tiny.cc", "rebrand.ly", "s.id", "v.gd",
-    ]
-    for sh in shorteners:
-        rows.append((f"https://{sh}/free-gift-claim-{rng.randint(10,99)}", "suspicious", sh))
-        rows.append((f"http://{sh}/win-prize-{rng.randint(100,999)}", "suspicious", sh))
-        rows.append((f"https://{sh}/kyc-verify-now-{rng.randint(10,99)}", "phishing", sh))
-
-    # ------------------------------------------------------------------
-    # 6. UNKNOWN ORDINARY WEBSITES (personal sites, portfolios, small local businesses, clean blogs)
-    # ------------------------------------------------------------------
-    unknown_domains = [
+    personal_unknown_domains = [
         "rohanverma.dev", "ananyaportfolio.me", "localbakery.in",
         "varanasitours.com", "greenleafcafe.in", "sharmaconsulting.co.in",
         "pixelstudio.io", "craftsmanwood.com", "sunriseclinic.in",
@@ -322,46 +288,21 @@ def build_rows() -> List[Tuple[str, str, str]]:
         "indieappmaker.app", "quietdesk.me", "morningrunclub.org",
         "weekendhikers.net", "kitchenstories.blog", "traveldiaries.in",
         "bluewatermarina.com", "apexhardware.co.in", "silverliningevents.in",
-        "vermaelectronics.com", "nehabakery.in", "artbymeera.com",
-        "solarisheating.net", "urbanpottery.in", "timberworks.co",
+        "artbymeera.com", "solarisheating.net", "urbanpottery.in",
         "harborbistro.com", "cedarwoodspa.in", "lighthousemusic.org",
-        "priyajewellers.in", "classicbarber.co", "quickprintshop.in",
-        "sunriseagro.com", "horizonlegal.in", "maplecottage.com",
-        "sparkelectric.co.in", "cobaltsoftware.io", "paperlantern.in",
-        "trailblazersclub.net", "fieldnotes.dev", "rusticbreads.com",
-        "kavyastudio.me", "lotuswellness.in", "summitfitness.com",
-        "breezyrentals.in", "velvetroasters.com", "studiochroma.io",
-        "amberglass.co", "saffronkitchen.in", "northwindmusic.com",
-        "meridianmedia.net", "willowcreek.org", "anchorplumbing.com",
-        "artisanleather.in", "echoaudio.io", "pastelbakery.com",
-        "terracottahome.in", "driftwoodgallery.com", "pinecrestlodge.com",
-        "verandacafe.in", "coastalcycles.com", "smalltownnews.info",
-        "familyrecipebook.com", "hobbyprojects.dev", "mynewmart.com",
-        "craftbazaar.in", "keralaspices.co.in", "jaipurtextiles.in",
-        "desertcamps.in", "mountainviewinn.com", "localpetstore.in",
-        "greenvalleyfarm.com", "civiclibrary.info", "techmeetups.org",
-        "studentnotes.net", "indiegames.io", "sketchbook.me",
+        "horizonlegal.in", "maplecottage.com", "cobaltsoftware.io",
+        "trailblazersclub.net", "fieldnotes.dev", "kavyastudio.me",
+        "lotuswellness.in", "summitfitness.com", "northwindmusic.com",
+        "meridianmedia.net", "willowcreek.org", "echoaudio.io",
+        "driftwoodgallery.com", "pinecrestlodge.com", "smalltownnews.info",
+        "familyrecipebook.com", "hobbyprojects.dev", "civiclibrary.info",
+        "techmeetups.org", "studentnotes.net", "indiegames.io", "sketchbook.me",
     ]
-    unknown_paths = [
-        "/", "/about", "/contact", "/portfolio", "/projects", "/blog",
-        "/menu", "/services", "/gallery", "/products", "/team", "/faq",
-        "/posts/hello-world", "/shop/handmade-mug", "/docs/intro",
-    ]
-    for dom in unknown_domains:
-        for p in rng.sample(unknown_paths, 2):
-            sub = rng.choice(["", "www."])
-            scheme = "https" if rng.random() < 0.85 else "http"
-            rows.append((f"{scheme}://{sub}{dom}{p}", "unknown", dom))
-
-    # Extra clean plain-HTTP personal/info sites
-    plain_http_unknown = [
-        "legacy-notes.example", "unsecured-blog.example", "simple-site.net",
-        "old-archive.info", "text-guide.com", "hobby-radio.org",
-        "local-club.net", "static-docs.info", "campus-events.org",
-    ]
-    for dom in plain_http_unknown:
-        rows.append((f"http://{dom}{rng.choice(unknown_paths)}", "unknown", dom))
-        rows.append((f"http://www.{dom}/about", "unknown", dom))
+    personal_paths = ["/", "/about", "/contact", "/portfolio", "/projects", "/blog", "/menu", "/services", "/docs/intro"]
+    for dom in personal_unknown_domains:
+        sub = rng.choice(["", "www."])
+        scheme = "https" if rng.random() < 0.88 else "http"
+        rows.append((f"{scheme}://{sub}{dom}{rng.choice(personal_paths)}", "non_ecommerce", dom))
 
     rng.shuffle(rows)
     return rows

@@ -1,12 +1,11 @@
 """Shared URL parsing, exact registered-domain matching, and 30-feature extractor.
 
-Supports 6 distinct ML classes:
-  0 - genuine_shopping
-  1 - genuine_non_shopping
-  2 - fake_shopping
+Supports 5 E-Commerce Only ML classes:
+  0 - genuine_ecommerce
+  1 - fake_ecommerce
+  2 - suspicious_shopping
   3 - phishing
-  4 - suspicious
-  5 - unknown
+  4 - non_ecommerce
 
 Mirrored 1:1 in src/urlFeatures.ts so browser Random Forest inference matches
 Python Scikit-learn predictions with exact feature parity.
@@ -339,12 +338,11 @@ FEATURE_NAMES: List[str] = [
 ]
 
 CLASS_NAMES: List[str] = [
-    "genuine_shopping",
-    "genuine_non_shopping",
-    "fake_shopping",
+    "genuine_ecommerce",
+    "fake_ecommerce",
+    "suspicious_shopping",
     "phishing",
-    "suspicious",
-    "unknown",
+    "non_ecommerce",
 ]
 
 

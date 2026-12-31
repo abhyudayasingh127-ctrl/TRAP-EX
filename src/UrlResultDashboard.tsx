@@ -37,20 +37,18 @@ interface UrlResultDashboardProps {
 }
 
 const CLASS_ORDER: UrlClassKey[] = [
-  'genuine_shopping',
-  'genuine_non_shopping',
-  'unknown',
-  'suspicious',
-  'fake_shopping',
+  'genuine_ecommerce',
+  'non_ecommerce',
+  'suspicious_shopping',
+  'fake_ecommerce',
   'phishing',
 ];
 
 const CLASS_BAR_META: Record<UrlClassKey, { label: string; color: string }> = {
-  genuine_shopping: { label: 'Genuine Shopping', color: '#16A34A' },
-  genuine_non_shopping: { label: 'Genuine Non-Shopping', color: '#0284C7' },
-  unknown: { label: 'Personal / Unknown', color: '#64748B' },
-  suspicious: { label: 'Suspicious', color: '#E99A22' },
-  fake_shopping: { label: 'Fake Shopping', color: '#EA580C' },
+  genuine_ecommerce: { label: 'Genuine E-Commerce', color: '#16A34A' },
+  non_ecommerce: { label: 'Non-E-Commerce', color: '#64748B' },
+  suspicious_shopping: { label: 'Suspicious Shopping', color: '#E99A22' },
+  fake_ecommerce: { label: 'Fake E-Commerce', color: '#EA580C' },
   phishing: { label: 'Phishing', color: '#DC2626' },
 };
 
@@ -58,65 +56,35 @@ const CATEGORY_STYLE: Record<
   WebsiteCategory,
   { badgeClass: string; icon: typeof ShoppingBag }
 > = {
-  'Shopping Website': {
+  'Genuine E-Commerce': {
     badgeClass:
       'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30',
     icon: ShoppingBag,
   },
-  'Search & Tech Website': {
-    badgeClass: 'bg-sky-500/10 text-sky-700 dark:text-sky-300 border-sky-500/30',
-    icon: Globe,
-  },
-  'Social Media Website': {
-    badgeClass: 'bg-sky-500/10 text-sky-700 dark:text-sky-300 border-sky-500/30',
-    icon: Globe,
-  },
-  'Entertainment Website': {
-    badgeClass: 'bg-sky-500/10 text-sky-700 dark:text-sky-300 border-sky-500/30',
-    icon: Globe,
-  },
-  'Educational Website': {
-    badgeClass:
-      'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30',
-    icon: ShieldCheck,
-  },
-  'Government Website': {
-    badgeClass:
-      'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30',
-    icon: ShieldCheck,
-  },
-  'News Website': {
-    badgeClass: 'bg-sky-500/10 text-sky-700 dark:text-sky-300 border-sky-500/30',
-    icon: Globe,
-  },
-  'Banking & Finance Website': {
-    badgeClass:
-      'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30',
-    icon: Lock,
-  },
-  'Non-Shopping Website': {
-    badgeClass: 'bg-sky-500/10 text-sky-700 dark:text-sky-300 border-sky-500/30',
-    icon: Globe,
-  },
-  'Personal / Unknown Website': {
+  'Non-E-Commerce Website': {
     badgeClass:
       'bg-slate-500/10 text-slate-700 dark:text-slate-300 border-slate-500/30',
     icon: Globe,
   },
-  'Suspicious Shopping Website': {
+  'Unverified / Unknown Website': {
     badgeClass:
-      'bg-orange-500/10 text-orange-700 dark:text-orange-300 border-orange-500/30',
+      'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30',
     icon: AlertTriangle,
   },
-  'Phishing URL': {
+  'Fake E-Commerce': {
     badgeClass:
-      'bg-red-500/10 text-red-700 dark:text-red-300 border-red-500/30',
+      'bg-orange-500/10 text-orange-700 dark:text-orange-300 border-orange-500/30',
     icon: ShieldAlert,
   },
-  'Suspicious Website': {
+  'Suspicious Shopping Website': {
     badgeClass:
       'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30',
     icon: AlertOctagon,
+  },
+  'Phishing Website': {
+    badgeClass:
+      'bg-red-500/10 text-red-700 dark:text-red-300 border-red-500/30',
+    icon: ShieldAlert,
   },
 };
 
@@ -124,10 +92,12 @@ function UrlRiskGauge({
   riskPct,
   riskLevel,
   riskColor,
+  labelText,
 }: {
   riskPct: number;
-  riskLevel: UrlRiskLevel;
+  riskLevel: UrlRiskLevel | string;
   riskColor: string;
+  labelText?: string;
 }) {
   const [displayPct, setDisplayPct] = useState(0);
 
@@ -155,8 +125,6 @@ function UrlRiskGauge({
     <div className="flex flex-col items-center justify-center select-none w-full">
       <div className="relative w-64 h-36 sm:w-72 sm:h-40">
         <svg viewBox="0 0 240 135" className="w-full h-full overflow-visible">
-          {/* 5 risk bands across 180deg (radius 100, center 120,120) */}
-          {/* 0-10% (18deg) Very Low */}
           <path
             d="M 20 120 A 100 100 0 0 1 24.89 89.10"
             fill="none"
@@ -165,7 +133,6 @@ function UrlRiskGauge({
             strokeLinecap="round"
             opacity="0.92"
           />
-          {/* 11-30% (36deg) Low */}
           <path
             d="M 26.8 83.2 A 100 100 0 0 1 61.22 39.10"
             fill="none"
@@ -174,7 +141,6 @@ function UrlRiskGauge({
             strokeLinecap="butt"
             opacity="0.9"
           />
-          {/* 31-50% (36deg) Medium */}
           <path
             d="M 66.2 35.6 A 100 100 0 0 1 117.5 20.03"
             fill="none"
@@ -183,7 +149,6 @@ function UrlRiskGauge({
             strokeLinecap="butt"
             opacity="0.9"
           />
-          {/* 51-75% (45deg) High */}
           <path
             d="M 122.5 20.03 A 100 100 0 0 1 188.6 47.4"
             fill="none"
@@ -192,7 +157,6 @@ function UrlRiskGauge({
             strokeLinecap="butt"
             opacity="0.9"
           />
-          {/* 76-100% (45deg) Critical */}
           <path
             d="M 192.6 51.3 A 100 100 0 0 1 220 120"
             fill="none"
@@ -202,7 +166,6 @@ function UrlRiskGauge({
             opacity="0.92"
           />
 
-          {/* Needle */}
           <g transform={`translate(120, 120) rotate(${angle})`}>
             <line
               x1="0"
@@ -235,7 +198,7 @@ function UrlRiskGauge({
           <span className="text-2xl font-bold">%</span>
         </div>
         <div className="text-[11px] font-semibold uppercase tracking-widest text-slate-400 mt-0.5">
-          Risk Percentage
+          {labelText ?? 'Risk Percentage'}
         </div>
         <div
           className="inline-flex items-center gap-1.5 mt-2.5 px-3.5 py-1 rounded-full text-xs font-bold tracking-wider uppercase text-white shadow-sm"
@@ -252,7 +215,6 @@ function UrlRiskGauge({
         </div>
       </div>
 
-      {/* 5-Band Legend */}
       <div className="grid grid-cols-5 gap-1 w-full max-w-sm mt-5 text-center text-[10px] font-semibold tabular-nums">
         <div className="rounded-md bg-emerald-600/10 text-emerald-700 dark:text-emerald-300 py-1 px-0.5">
           <div className="font-bold">0–10</div>
@@ -281,14 +243,16 @@ function UrlRiskGauge({
 
 export function buildUrlReportText(res: UrlAnalysisResult): string {
   const lines = [
-    'X-RAY – AI Shopping Link & Risk Detection Report',
-    '------------------------------------------------',
+    'X-RAY – E-Commerce Only URL Access Report',
+    '-----------------------------------------',
     `Timestamp: ${new Date(res.timestamp).toLocaleString()}`,
     `Entered URL: ${res.enteredUrl}`,
     `Normalized URL: ${res.normalizedUrl}`,
-    `Website Category: ${res.category}`,
-    `Risk Percentage: ${res.riskPercentage}%`,
-    `Risk Level: ${res.riskLevel}`,
+    `Access Decision: ${res.accessDecision}`,
+    `Access Message: ${res.accessMessage}`,
+    `Policy Rejection Score: ${res.policyRejectionScore}%`,
+    `Website Category: ${res.category} (${res.detectedSiteType})`,
+    `Actual Cybersecurity Risk: ${res.riskPercentage}% (${res.riskLevel})`,
     `Security Status: ${res.securityStatus}`,
     `ML Model Confidence: ${res.mlConfidence.toFixed(1)}% (${ML_MODEL_METRICS.model_type})`,
     '',
@@ -384,20 +348,74 @@ export function UrlResultDashboard({
         </div>
       </div>
 
+      {/* Access Decision Banner */}
+      <div
+        role="status"
+        className={`mt-5 rounded-xl border p-4 flex items-start gap-3 ${
+          result.accessDecision === 'ALLOWED'
+            ? 'bg-emerald-50 border-emerald-200 text-emerald-900 dark:bg-emerald-500/10 dark:border-emerald-500/30 dark:text-emerald-200'
+            : result.blockReason === 'security_threat'
+              ? 'bg-red-50 border-red-200 text-red-900 dark:bg-red-500/10 dark:border-red-500/30 dark:text-red-200'
+              : 'bg-amber-50 border-amber-200 text-amber-900 dark:bg-amber-500/10 dark:border-amber-500/30 dark:text-amber-200'
+        }`}
+      >
+        {result.accessDecision === 'ALLOWED' ? (
+          <ShieldCheck className="w-5 h-5 shrink-0 mt-0.5 text-emerald-600 dark:text-emerald-400" />
+        ) : result.blockReason === 'security_threat' ? (
+          <ShieldAlert className="w-5 h-5 shrink-0 mt-0.5 text-red-600 dark:text-red-400" />
+        ) : (
+          <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+        )}
+        <div className="space-y-0.5">
+          <div className="text-sm font-extrabold">{result.accessMessage}</div>
+          <div className="text-xs opacity-90">
+            {result.accessDecision === 'ALLOWED'
+              ? 'Exact registered domain verified on the approved E-Commerce allowlist.'
+              : result.blockReason === 'security_threat'
+                ? 'Blocked by cybersecurity verification checks.'
+                : `Policy rejection (100%) is separate from actual security risk (${result.riskPercentage}% — ${result.riskLevel}).`}
+          </div>
+        </div>
+      </div>
+
       {/* Main Summary Grid: Gauge + Core Verdict */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 py-6">
-        {/* Left: Animated 5-band Risk Gauge */}
+        {/* Left: Animated Gauge (Policy Rejection for non-ecommerce/unverified, Security Risk otherwise) */}
         <div className="lg:col-span-5 flex flex-col items-center justify-center bg-white dark:bg-[#10182D] rounded-2xl border border-slate-200 dark:border-slate-800 p-6">
-          <UrlRiskGauge
-            riskPct={result.riskPercentage}
-            riskLevel={result.riskLevel}
-            riskColor={result.riskColor}
-          />
-          <div className="mt-4 pt-4 border-t border-slate-100 dark:border-slate-800 w-full flex items-center justify-between text-xs">
-            <span className="text-slate-500 font-medium">ML Model Confidence</span>
-            <span className="font-extrabold text-[#10182D] dark:text-white tabular-nums">
-              {result.mlConfidence.toFixed(1)}%
-            </span>
+          {result.blockReason === 'non_ecommerce' || result.blockReason === 'unverified' ? (
+            <UrlRiskGauge
+              riskPct={result.policyRejectionScore}
+              riskLevel="POLICY BLOCKED"
+              riskColor="#E99A22"
+              labelText="Policy Rejection Score"
+            />
+          ) : (
+            <UrlRiskGauge
+              riskPct={result.riskPercentage}
+              riskLevel={result.riskLevel}
+              riskColor={result.riskColor}
+              labelText="Security Risk Score"
+            />
+          )}
+          <div className="mt-4 pt-4 border-t border-slate-100 dark:border-slate-800 w-full space-y-2 text-xs">
+            <div className="flex items-center justify-between">
+              <span className="text-slate-500 font-medium">Actual Security Risk</span>
+              <span className="font-extrabold tabular-nums" style={{ color: result.riskColor }}>
+                {result.riskPercentage}% ({result.riskLevel})
+              </span>
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-slate-500 font-medium">Detected Site Type</span>
+              <span className="font-bold text-[#10182D] dark:text-white text-right">
+                {result.detectedSiteType}
+              </span>
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-slate-500 font-medium">ML Model Confidence</span>
+              <span className="font-extrabold text-[#10182D] dark:text-white tabular-nums">
+                {result.mlConfidence.toFixed(1)}%
+              </span>
+            </div>
           </div>
         </div>
 
@@ -594,6 +612,16 @@ export function UrlResultDashboard({
                   <div>
                     <div className="font-bold">{ind.label}</div>
                     <div className="opacity-90 mt-0.5 leading-relaxed">{ind.detail}</div>
+                    {ind.id === 'virustotal' && result.virusTotal?.permalink && (
+                      <a
+                        href={result.virusTotal.permalink}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-block mt-1 font-bold underline hover:opacity-80"
+                      >
+                        View full VirusTotal report →
+                      </a>
+                    )}
                   </div>
                 </div>
               );
